@@ -328,6 +328,7 @@ func _physics_process(dt: float) -> void:
 	_pause_input()
 	if paused:
 		return
+	_combine_tick()
 	if heroes.size() > 1 and giant == null:
 		combine_meter = minf(100.0, combine_meter + dt * 100.0 / COMBINE_TIME)
 	_lasers_tick(dt)
@@ -763,28 +764,43 @@ func try_combine(h: Hero) -> void:
 	if not h.is_active():
 		return
 	_combine_req[h] = Time.get_ticks_msec()
-	# соединяются все, кто сейчас в игре (двое или трое)
-	var team: Array = heroes.filter(func(x): return x.is_active())
-	if team.size() < 2:
-		return
+	if _combine_pressers().size() < 2:
+		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "ЖМИ ВМЕСТЕ С ДРУГОМ!", Color("ffe14a"), 52, 1.2)
+
+
+## Кто из активных героев нажал «соединение» за последние 1,5 секунды.
+func _combine_pressers() -> Array:
 	var now := Time.get_ticks_msec()
-	var all_pressed := true
-	for o in team:
-		if not _combine_req.has(o) or now - int(_combine_req[o]) > 1500:
-			all_pressed = false
-	if not all_pressed:
-		var msg := "ЖМИ ВМЕСТЕ С ДРУГОМ!" if team.size() == 2 else "ЖМИТЕ ВСЕ ВМЕСТЕ!"
-		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), msg, Color("ffe14a"), 52, 1.2)
+	return heroes.filter(func(x): return x.is_active() and _combine_req.has(x) and now - int(_combine_req[x]) <= 1500)
+
+
+## Проверяется каждый кадр. Если нажали все активные герои — соединяются все.
+## Если нажали двое из троих, а третий за полсекунды не присоединился — соединяются двое,
+## третий остаётся обычным тоботом.
+func _combine_tick() -> void:
+	if _combine_req.is_empty() or giant or combine_meter < 100.0 or phase in ["over", "win", "elevator"]:
 		return
+	var pressed := _combine_pressers()
+	if pressed.size() < 2:
+		return
+	var active: Array = heroes.filter(func(x): return x.is_active())
+	var last := 0
+	for x in pressed:
+		last = maxi(last, int(_combine_req[x]))
+	if pressed.size() < active.size() and Time.get_ticks_msec() - last < 600:
+		return   # ждём, вдруг третий тоже нажмёт
 	var mid := Vector3.ZERO
-	for o in team:
+	for o in pressed:
 		mid += o.global_position
-	mid /= team.size()
-	for o in team:
-		if Vector2(o.global_position.x - mid.x, o.global_position.z - mid.z).length() > 3.2:
-			Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "ПОДОЙДИТЕ БЛИЖЕ!", Color("ffe14a"), 56, 0.8)
-			return
-	_combine(team)
+	mid /= pressed.size()
+	var near: Array = pressed.filter(func(o): return Vector2(o.global_position.x - mid.x, o.global_position.z - mid.z).length() <= 3.2)
+	if near.size() < 2:
+		for o in pressed:
+			Fx.text(self, o.global_position + Vector3(0, 2.8, 0), "ПОДОЙДИТЕ БЛИЖЕ!", Color("ffe14a"), 56, 0.8)
+		_combine_req.clear()
+		return
+	near.sort_custom(func(x, y): return heroes.find(x) < heroes.find(y))
+	_combine(near)
 
 
 ## Двое: первый ходит и прыгает, второй бьёт и делает Мега-удар.

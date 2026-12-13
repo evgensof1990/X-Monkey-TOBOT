@@ -45,6 +45,14 @@ var super_start := Vector3.ZERO
 var super_dir := Vector3.ZERO
 var super_hits := {}
 var respawn_t := -1.0
+var car_yaw := PI / 2
+var car_drift := 0.0
+var _skid_t := 0.0
+var _squeal_t := 0.0
+var _skid_last: Array = []
+var pick_id := ""
+var _pick_cd := 0.0
+const PICK_TIME := 4.0
 var _engine_t := 0.0
 var _bot_t := 0.0
 var _fx_t := 0.0
@@ -64,6 +72,10 @@ func setup(id: String, dev: int, index: int) -> void:
 func _ready() -> void:
 	super._ready()
 	team = 0
+	_build_body()
+
+
+func _build_body() -> void:
 	model = Node3D.new()
 	add_child(model)
 	robot = Node3D.new()
@@ -134,6 +146,7 @@ func _tick(dt: float) -> void:
 		add_super(float(Game.diff().super_regen) * dt)
 	if respawn_t >= 0.0:
 		respawn_t -= dt
+		_pick_tick(dt)
 		if respawn_t < 0.0:
 			_respawn()
 		return
@@ -324,6 +337,10 @@ func _throw_velocity(from: Vector3) -> Vector3:
 func _to_car() -> void:
 	set_state(S.CAR)
 	car_rammed.clear()
+	var mv := _mv()
+	car_yaw = atan2(mv.x, mv.y * 0.75) if mv.length() > 0.3 else PI / 2 * facing
+	car_drift = 0.0
+	_skid_last.clear()
 	Sfx.play("transform")
 	Fx.burst(level, global_position + Vector3(0, 1, 0), data.secondary, 1.4, 0.3)
 	Fx.particles(level, global_position + Vector3(0, 1, 0), data.primary, 14, 6.0, 0.4, 0.1)
@@ -348,12 +365,40 @@ func _to_robot() -> void:
 
 func _car_tick(dt: float) -> void:
 	var mv := _mv()
-	var dir := Vector3(mv.x, 0, mv.y * 0.6)
+	var dir := Vector3(mv.x, 0, mv.y * 0.75)
 	if dir.length() < 0.2:
-		dir = Vector3(facing, 0, 0)
-	elif absf(mv.x) > 0.15:
-		facing = 1 if mv.x > 0 else -1
-	vel = vel.move_toward(dir.normalized() * CAR_SPEED, 40 * dt)
+		dir = Vector3(sin(car_yaw), 0, cos(car_yaw) * 0.75)
+	# Машина поворачивает с ограниченной скоростью, а шины держат не сразу —
+	# при резком повороте зад уходит в занос.
+	var target := atan2(dir.x, dir.z)
+	car_yaw = rotate_toward(car_yaw, target, 6.5 * dt)
+	var heading := Vector3(sin(car_yaw), 0, cos(car_yaw))
+	var speed := move_toward(Vector2(vel.x, vel.z).length(), CAR_SPEED, 22.0 * dt)
+	var flat := Vector3(vel.x, 0, vel.z)
+	var grip := 3.2 if state_t > 0.15 else 20.0
+	flat = flat.lerp(heading * speed, 1.0 - exp(-grip * dt))
+	if flat.length() > 0.1:
+		flat = flat.normalized() * speed
+	vel.x = flat.x
+	vel.z = flat.z
+	if absf(vel.x) > 0.5:
+		facing = 1 if vel.x > 0 else -1
+	var slip := 0.0
+	if flat.length() > 4.0:
+		slip = absf(heading.signed_angle_to(flat.normalized(), Vector3.UP))
+	car_drift = move_toward(car_drift, signf(heading.signed_angle_to(flat.normalized() if flat.length() > 0.1 else heading, Vector3.UP)) * minf(slip, 0.6), dt * 4.0)
+	_skid_t -= dt
+	if slip > 0.2:
+		if _skid_t <= 0.0:
+			_skid_t = 0.035
+			_skid_mark(heading)
+	else:
+		_skid_last.clear()
+	position.z = clampf(position.z, -Stage.PLAY_Z + 0.4, Stage.PLAY_Z - 0.7)
+	_squeal_t -= dt
+	if slip > 0.3 and _squeal_t <= 0.0:
+		_squeal_t = 0.38
+		Sfx.play("skid", 0.08, -8.0)
 	for w in car_wheels:
 		(w.get_node("spin") as Node3D).rotate_x(vel.length() * dt * 3.0)
 	for i in car_rotors.size():
@@ -381,12 +426,61 @@ func _car_tick(dt: float) -> void:
 		_to_robot()
 
 
+static var _skid_mesh: QuadMesh
+static var _skid_mat: StandardMaterial3D
+
+
+## Чёрные следы шин и дымок под задними колёсами во время заноса.
+func _skid_mark(heading: Vector3) -> void:
+	if _skid_mesh == null:
+		_skid_mesh = QuadMesh.new()
+		_skid_mesh.size = Vector2(0.16, 1.0)
+		_skid_mesh.orientation = PlaneMesh.FACE_Y
+		_skid_mat = StandardMaterial3D.new()
+		_skid_mat.albedo_color = Color(0.05, 0.05, 0.06, 0.55)
+		_skid_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_skid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var side := Vector3(heading.z, 0, -heading.x)
+	var back := global_position - heading * 0.75
+	var now: Array = [back + side * 0.42, back - side * 0.42]
+	var prev: Array = _skid_last if _skid_last.size() == 2 else now
+	_skid_last = now
+	for k in 2:
+		var a: Vector3 = prev[k]
+		var b: Vector3 = now[k]
+		var seg := b - a
+		seg.y = 0.0
+		var ln := seg.length()
+		if ln > 1.2:
+			continue
+		var m := MeshInstance3D.new()
+		m.mesh = _skid_mesh
+		m.material_override = _skid_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level.add_child(m)
+		m.global_position = (a + b) * 0.5 + Vector3(0, 0.025, 0)
+		m.global_position.y = 0.025
+		m.rotation.y = atan2(seg.x, seg.z) if ln > 0.01 else car_yaw
+		m.scale = Vector3(1, 1, maxf(0.2, ln + 0.06))
+		var tw := m.create_tween()
+		tw.tween_interval(1.2)
+		tw.tween_property(m, "scale", Vector3(0.01, 1, m.scale.z), 0.8)
+		tw.tween_callback(m.queue_free)
+	if randf() < 0.5:
+		Fx.dust(level, back + Vector3(0, 0.15, 0), 3, 0.22)
+
+
 func _visuals(dt: float) -> void:
 	super._visuals(dt)
 	if state == S.CAR and model:
-		model.rotation.y = lerp_angle(model.rotation.y, PI / 2 * facing, minf(1.0, dt * 14.0))
-		car_root.rotation.x = sin(anim_t * 30.0) * 0.015
-		car_root.rotation.z = -vel.z * 0.03
+		model.rotation.y = car_yaw
+		var pitch := sin(anim_t * 30.0) * 0.012
+		var roll := car_drift * 0.12
+		car_root.rotation.x = pitch
+		car_root.rotation.z = roll
+		# поднимаем машину на столько, на сколько её наклон опускает край —
+		# так колёса не уходят в пол
+		car_root.position.y = absf(sin(roll)) * 0.6 + absf(sin(pitch)) * 1.1 + 0.02
 	if riding:
 		bike.rotation.y = PI / 2
 		bike.rotation.z = -vel.z * 0.04
@@ -405,7 +499,7 @@ func pose_name() -> String:
 			return COMBO_POSE[combo] if not carrying else "throw"
 		S.WALK:
 			if carrying:
-				return "carry"
+				return "carry_walk"
 			return "run" if float(data.speed) > 5.8 else "walk"
 		S.IDLE:
 			if carrying:
@@ -886,7 +980,9 @@ func on_died() -> void:
 	lives -= 1
 	Sfx.play("ko", 0.0)
 	if lives > 0:
-		respawn_t = 1.2
+		respawn_t = PICK_TIME
+		pick_id = hero_id
+		_pick_cd = 0.0
 	else:
 		out = true
 		visible = false
@@ -894,8 +990,58 @@ func on_died() -> void:
 			level.on_hero_out(self)
 
 
+## Пока герой ждёт возвращения, игрок может выбрать другого тобота (влево/вправо),
+## «удар» — вернуться сразу.
+func _pick_tick(dt: float) -> void:
+	_pick_cd -= dt
+	var mx := _mv().x
+	if bot:
+		mx = 1.0 if respawn_t > PICK_TIME - 0.3 else 0.0
+	if absf(mx) > 0.5 and _pick_cd <= 0.0:
+		_pick_cd = 0.22
+		var taken := []
+		if level:
+			for o in level.heroes:
+				if o != self and not o.out:
+					taken.append(o.hero_id)
+		var i := Heroes.ORDER.find(pick_id)
+		for _n in Heroes.ORDER.size():
+			i = posmod(i + (1 if mx > 0 else -1), Heroes.ORDER.size())
+			if not taken.has(Heroes.ORDER[i]):
+				break
+		pick_id = Heroes.ORDER[i]
+		Sfx.play("select", 0.0)
+	elif absf(mx) < 0.3:
+		_pick_cd = 0.0
+	if respawn_t < PICK_TIME - 0.5 and (_just("attack") or _just("confirm")):
+		respawn_t = -0.01
+
+
+func change_hero(id: String) -> void:
+	if id == hero_id:
+		return
+	if level and level.get("smoke"):
+		print("SMOKE_SWAP %s -> %s" % [hero_id, id])
+	hero_id = id
+	data = Heroes.data(id)
+	max_hp = data.hp
+	hp = max_hp
+	size = data.size
+	for n in [model, bike, get_node_or_null("ring")]:
+		if n:
+			remove_child(n)
+			n.queue_free()
+	staff = null
+	back_rotor = null
+	_build_body()
+	if player_index < Game.players.size():
+		Game.players[player_index]["hero"] = id
+
+
 func _respawn() -> void:
 	respawn_t = -1.0
+	if pick_id != "":
+		change_hero(pick_id)
 	hp = max_hp
 	visible = true
 	if level:
@@ -911,7 +1057,8 @@ func revive() -> void:
 	out = false
 	lives = int(Game.diff().lives)
 	hp = max_hp
-	respawn_t = 0.01
+	respawn_t = PICK_TIME
+	pick_id = hero_id
 
 
 # ------------------------------------------------------------------ БОТ (для автотеста)

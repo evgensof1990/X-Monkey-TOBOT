@@ -12,7 +12,7 @@ var boss_ref: Node = null
 var cont_box: Control
 var combine_box: Control
 var combine_label: Label
-var combine_fill: ColorRect
+var combine_fill: Panel
 var cont_label: Label
 var _banner_t := 0.0
 var _super_t := 0.0
@@ -39,7 +39,7 @@ func _ready() -> void:
 	super_label = UiKit.label("", 56, Color("7dffea"), 14)
 	super_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	super_label.size = Vector2(1000, 80)
-	super_label.position = Vector2(-500, 150 if level.heroes.size() < 3 else 210)
+	super_label.position = Vector2(-500, 110 if level.heroes.size() < 3 else 150)
 	root.add_child(super_label)
 
 	go_label = UiKit.label("ВПЕРЁД! >>>", 56, Color("7dff6a"), 14)
@@ -66,17 +66,18 @@ func _ready() -> void:
 
 	combine_box = Control.new()
 	combine_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	combine_box.position = Vector2(-160, 20 if level.heroes.size() < 3 else 142)
+	combine_box.position = Vector2(-120, 14 if level.heroes.size() < 3 else 84)
 	combine_box.visible = level.heroes.size() > 1
 	root.add_child(combine_box)
-	combine_box.add_child(UiKit.rect(Color(0.05, 0.04, 0.15, 0.7), Vector2(0, 0), Vector2(320, 56)))
-	combine_label = UiKit.label("СОЕДИНЕНИЕ", 18, Color("ffe14a"), 6)
-	combine_label.position = Vector2(0, 2)
-	combine_label.size = Vector2(320, 26)
+	combine_box.add_child(_panel(Vector2.ZERO, Vector2(240, 34), Color(0.04, 0.03, 0.12, 0.72), 9, Color(1, 0.88, 0.3, 0.55), 1))
+	combine_label = UiKit.label("СОЕДИНЕНИЕ", 13, Color("ffe14a"), 4)
+	combine_label.position = Vector2(0, 1)
+	combine_label.size = Vector2(240, 18)
 	combine_box.add_child(combine_label)
-	combine_box.add_child(UiKit.rect(Color("2a2410"), Vector2(10, 32), Vector2(300, 14)))
-	combine_fill = UiKit.rect(Color("ffe14a"), Vector2(10, 32), Vector2(0, 14))
-	combine_box.add_child(combine_fill)
+	combine_box.add_child(_panel(Vector2(12, 20), Vector2(216, 8), Color("2a2410"), 4))
+	var cf := _panel(Vector2(12, 20), Vector2(0, 8), Color("ffe14a"), 4)
+	combine_box.add_child(cf)
+	combine_fill = cf
 
 	cont_box = Control.new()
 	cont_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -91,81 +92,161 @@ func _ready() -> void:
 	cont_box.add_child(cont_label)
 
 
+const PW := 262.0
+const BAR := 186.0
+const PCOL := [Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")]
+
+
+## Панель со скруглёнными углами (StyleBoxFlat) — из неё сделаны все полоски.
+func _panel(pos: Vector2, sz: Vector2, col: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(radius)
+	sb.corner_detail = 6
+	if bw > 0:
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = pos
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _fill_color(p: Panel, c: Color) -> void:
+	(p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = c
+
+
 func _make_panel(root: Control, h: Hero, i: int) -> Dictionary:
 	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if i == 0:
-		box.position = Vector2(24, 18)
+		box.position = Vector2(16, 14)
 	elif i == 2:
 		box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		box.position = Vector2(-190, 18)
+		box.position = Vector2(-PW / 2, 14)
 	else:
 		box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		box.position = Vector2(-24 - 380, 18)
+		box.position = Vector2(-16 - PW, 14)
 	root.add_child(box)
-	var d: Dictionary = h.data
-	box.add_child(UiKit.rect(Color(0.05, 0.04, 0.15, 0.7), Vector2(0, 0), Vector2(380, 104)))
-	box.add_child(UiKit.rect(d.primary, Vector2(8, 8), Vector2(88, 88)))
-	var letter := UiKit.label(String(d.id), 64, d.eye if d.id != "T" else Color("1d3a12"), 8)
-	letter.position = Vector2(8, 8)
-	letter.size = Vector2(88, 88)
+	var pc: Color = PCOL[mini(i, 2)]
+	var bg := _panel(Vector2.ZERO, Vector2(PW, 62), Color(0.04, 0.03, 0.12, 0.72), 12, Color(pc, 0.8), 2)
+	(bg.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 0
+	(bg.get_theme_stylebox("panel") as StyleBoxFlat).border_width_right = 0
+	(bg.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left = 5
+	box.add_child(bg)
+	var badge := _panel(Vector2(12, 7), Vector2(48, 48), Color.WHITE, 24, Color(1, 1, 1, 0.85), 2)
+	box.add_child(badge)
+	var letter := UiKit.label("", 26, Color.WHITE, 6)
+	letter.position = Vector2(12, 7)
+	letter.size = Vector2(48, 48)
 	box.add_child(letter)
-	var pl := UiKit.label("%d ИГРОК" % (i + 1), 16, [Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")][mini(i, 2)], 6)
-	pl.position = Vector2(8, 78)
-	pl.size = Vector2(88, 24)
+	var pl := UiKit.label("P%d" % (i + 1), 12, pc, 4)
+	pl.position = Vector2(40, 40)
+	pl.size = Vector2(26, 18)
 	box.add_child(pl)
-	var name_l := UiKit.label(String(d.name), 24, Color.WHITE, 6)
+	var name_l := UiKit.label("", 15, Color.WHITE, 4)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name_l.position = Vector2(108, 4)
-	name_l.size = Vector2(170, 32)
+	name_l.position = Vector2(68, 3)
+	name_l.size = Vector2(130, 20)
+	name_l.clip_text = true
 	box.add_child(name_l)
-	var lives_l := UiKit.label("", 24, Color("ff7a9a"), 6)
+	var lives := []
+	for k in 5:
+		var d := _panel(Vector2(PW - 14 - k * 11, 9), Vector2(8, 8), Color("ff5a7a"), 4)
+		box.add_child(d)
+		lives.append(d)
+	var lives_l := UiKit.label("", 13, Color("ff7a9a"), 4)
 	lives_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lives_l.position = Vector2(270, 4)
-	lives_l.size = Vector2(100, 32)
+	lives_l.position = Vector2(PW - 80, 3)
+	lives_l.size = Vector2(70, 20)
 	box.add_child(lives_l)
-	box.add_child(UiKit.rect(Color("2a1020"), Vector2(108, 40), Vector2(260, 20)))
-	var hp_fill := UiKit.rect(Color("5aff7a"), Vector2(108, 40), Vector2(260, 20))
+	box.add_child(_panel(Vector2(68, 25), Vector2(BAR, 11), Color(0.25, 0.06, 0.12, 0.9), 5))
+	var hp_ghost := _panel(Vector2(68, 25), Vector2(BAR, 11), Color(1, 1, 1, 0.55), 5)
+	box.add_child(hp_ghost)
+	var hp_fill := _panel(Vector2(68, 25), Vector2(BAR, 11), Color("5aff7a"), 5)
 	box.add_child(hp_fill)
-	box.add_child(UiKit.rect(Color("10203a"), Vector2(108, 68), Vector2(260, 14)))
-	var sp_fill := UiKit.rect(Color("39d8ff"), Vector2(108, 68), Vector2(0, 14))
+	box.add_child(_panel(Vector2(68, 40), Vector2(BAR, 6), Color(0.06, 0.14, 0.26, 0.9), 3))
+	var sp_fill := _panel(Vector2(68, 40), Vector2(0, 6), Color("39d8ff"), 3)
 	box.add_child(sp_fill)
-	var sp_l := UiKit.label("", 15, Color("7dffea"), 5)
-	sp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	sp_l.position = Vector2(108, 82)
-	sp_l.size = Vector2(270, 20)
+	for k in range(1, 4):
+		box.add_child(UiKit.rect(Color(0.04, 0.03, 0.12, 0.9), Vector2(68 + BAR * k / 4.0 - 1, 40), Vector2(2, 6)))
+	var sp_l := UiKit.label("", 11, Color("7dffea"), 3)
+	sp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sp_l.position = Vector2(118, 46)
+	sp_l.size = Vector2(PW - 126, 15)
 	box.add_child(sp_l)
-	var score_l := UiKit.label("", 18, Color("ffe14a"), 5)
+	var score_l := UiKit.label("", 12, Color("ffe14a"), 3)
 	score_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	score_l.position = Vector2(8, 110)
-	score_l.size = Vector2(300, 24)
+	score_l.position = Vector2(68, 46)
+	score_l.size = Vector2(110, 15)
 	box.add_child(score_l)
-	return {"hero": h, "hp": hp_fill, "sp": sp_fill, "sp_l": sp_l, "lives": lives_l, "score": score_l}
+	var p := {"hero": h, "id": "", "box": box, "badge": badge, "letter": letter, "name": name_l,
+		"hp": hp_fill, "ghost": hp_ghost, "ghost_k": 1.0, "sp": sp_fill, "sp_l": sp_l,
+		"lives": lives, "lives_l": lives_l, "score": score_l}
+	_set_hero_look(p, h.hero_id)
+	return p
+
+
+func _set_hero_look(p: Dictionary, id: String) -> void:
+	p.id = id
+	var d := Heroes.data(id)
+	_fill_color(p.badge, d.primary)
+	var letter: Label = p.letter
+	letter.text = String(d.id)
+	letter.add_theme_color_override("font_color", d.eye if d.id != "T" else Color("1d3a12"))
+	letter.add_theme_font_size_override("font_size", 26 if String(d.id).length() < 2 else 20)
+	(p.name as Label).text = String(d.name)
 
 
 func _process(dt: float) -> void:
 	_t += dt
 	for p in panels:
 		var h: Hero = p.hero
+		var picking: bool = h.respawn_t >= 0.0 and not h.out and h.pick_id != ""
+		var show_id: String = h.pick_id if picking else h.hero_id
+		if show_id != p.id:
+			_set_hero_look(p, show_id)
+		var name_l: Label = p.name
+		if picking:
+			name_l.text = "< %s >" % Heroes.data(show_id).name
+			name_l.modulate.a = 0.55 + 0.45 * absf(sin(_t * 5.0))
+		elif name_l.modulate.a < 1.0:
+			name_l.text = String(h.data.name)
+			name_l.modulate.a = 1.0
 		var k := clampf(h.hp / h.max_hp, 0, 1)
-		(p.hp as ColorRect).size.x = 260.0 * k
-		(p.hp as ColorRect).color = Color("5aff7a") if k > 0.5 else (Color("ffd23a") if k > 0.25 else Color("ff4a4a"))
-		var s := h.super_meter / Hero.SUPER_COST
-		(p.sp as ColorRect).size.x = 260.0 * s
+		(p.hp as Panel).size.x = maxf(10.0, BAR * k) if k > 0.0 else 0.0
+		_fill_color(p.hp, Color("5aff7a") if k > 0.5 else (Color("ffd23a") if k > 0.25 else Color("ff4a4a")))
+		p.ghost_k = k if k > p.ghost_k else move_toward(p.ghost_k, k, dt * 0.6)
+		(p.ghost as Panel).size.x = maxf(10.0, BAR * p.ghost_k) if p.ghost_k > 0.0 else 0.0
+		var s := clampf(h.super_meter / Hero.SUPER_COST, 0, 1)
+		(p.sp as Panel).size.x = BAR * s
 		var ready := s >= 1.0
-		(p.sp as ColorRect).color = Color("7dffea") if not ready or int(_t * 6) % 2 == 0 else Color("ffffff")
+		_fill_color(p.sp, Color("7dffea") if not ready or int(_t * 6) % 2 == 0 else Color.WHITE)
 		var btn := "Y" if h.device >= 0 else ("I" if h.device == Pads.KB1 else "Num5")
-		(p.sp_l as Label).text = ("СУПЕР ГОТОВ! Жми %s" % btn) if ready else String(h.data.super_name)
-		(p.lives as Label).text = "x%d" % maxi(0, h.lives) if not h.out else "ВЫБЫЛ"
-		(p.score as Label).text = "ОЧКИ: %d" % h.score
+		var sp_l: Label = p.sp_l
+		if picking:
+			sp_l.text = "ВЫБЕРИ ГЕРОЯ, удар — в бой"
+			sp_l.add_theme_color_override("font_color", Color("ffe14a"))
+		else:
+			sp_l.text = ("СУПЕР! жми %s" % btn) if ready else ""
+			sp_l.add_theme_color_override("font_color", Color("7dffea"))
+		var lv := maxi(0, h.lives)
+		for j in 5:
+			(p.lives[j] as Panel).visible = not h.out and lv <= 5 and j < lv
+		(p.lives_l as Label).text = "ВЫБЫЛ" if h.out else ("x%d" % lv if lv > 5 else "")
+		(p.score as Label).text = "" if picking else str(h.score)
+		(p.box as Control).modulate.a = 0.55 if h.out else 1.0
 	if combine_box.visible:
 		if level.giant:
-			combine_fill.size.x = 300.0 * clampf(level.giant.time_left / GiantTobot.DURATION, 0, 1)
-			combine_label.text = "БОЛЬШОЙ ТОБОТ  (LB — разъединиться)"
+			combine_fill.size.x = 216.0 * clampf(level.giant.time_left / GiantTobot.DURATION, 0, 1)
+			combine_label.text = "БОЛЬШОЙ ТОБОТ (LB — разъединиться)"
 		else:
 			var c: float = level.combine_meter / 100.0
-			combine_fill.size.x = 300.0 * c
-			combine_label.text = "СОЕДИНЕНИЕ ГОТОВО! Оба жмите LB" if c >= 1.0 else "СОЕДИНЕНИЕ"
-			combine_fill.color = Color("ffe14a") if c < 1.0 or int(_t * 6) % 2 == 0 else Color.WHITE
+			combine_fill.size.x = 216.0 * c
+			combine_label.text = "СОЕДИНЕНИЕ ГОТОВО! жмите LB вместе" if c >= 1.0 else "СОЕДИНЕНИЕ"
+			_fill_color(combine_fill, Color("ffe14a") if c < 1.0 or int(_t * 6) % 2 == 0 else Color.WHITE)
 	if _banner_t > 0.0:
 		_banner_t -= dt
 		banner_label.modulate.a = clampf(_banner_t * 2.0, 0, 1)

@@ -58,7 +58,9 @@ static var _scenes := {}
 static var _fixed := {}
 
 var ap: AnimationPlayer
+var sk: Skeleton3D
 var _cur := ""
+var _carry_arms := []   # [[индекс кости, поворот]] — руки подняты над головой (держит бомбу)
 var _last_us := 0
 
 
@@ -77,11 +79,13 @@ func _setup(d: Dictionary) -> void:
 	add_child(inst)
 	inst.scale = Vector3.ONE * MODEL_SCALE
 	ap = inst.find_child("AnimationPlayer", true, false)
+	sk = inst.find_child("Skeleton3D", true, false)
 	if not _fixed.has(key):
 		_fixed[key] = true
 		_fix_clips()
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_recolor(inst, d)
+	_prepare_carry()
 	_last_us = Time.get_ticks_usec()
 	pose("idle", 0.0, 0.0)
 
@@ -181,8 +185,33 @@ func _recolor(inst: Node, d: Dictionary) -> void:
 				m.set_surface_override_material(i, by_name[key])
 
 
+## Поза рук «несёт бомбу над головой»: берём руки из кадра победы (руки вверх),
+## а ногами робот в это время идёт или стоит как обычно — не скользит.
+func _prepare_carry() -> void:
+	if sk == null or not ap.has_animation("cheer"):
+		return
+	var a := ap.get_animation("cheer")
+	for b in ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]:
+		var bi := sk.find_bone(b)
+		if bi < 0:
+			continue
+		for ti in a.get_track_count():
+			if a.track_get_type(ti) == Animation.TYPE_ROTATION_3D and String(a.track_get_path(ti)).ends_with(":" + b):
+				_carry_arms.append([bi, a.rotation_track_interpolate(ti, 40.0 / FPS)])
+				break
+
+
 ## t — время или фаза шага, p — прогресс действия 0..1 (как у остальных моделей).
 func pose(name: String, t: float, p: float, _k: float = 1.0) -> void:
+	if name == "carry" or name == "carry_walk":
+		_pose_clip("walk" if name == "carry_walk" else "idle", t, p)
+		for ba in _carry_arms:
+			sk.set_bone_pose_rotation(ba[0], ba[1])
+		return
+	_pose_clip(name, t, p)
+
+
+func _pose_clip(name: String, t: float, p: float) -> void:
 	var now := Time.get_ticks_usec()
 	var dt := clampf((now - _last_us) / 1000000.0, 0.0, 0.1)
 	_last_us = now

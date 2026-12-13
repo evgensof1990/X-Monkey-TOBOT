@@ -72,7 +72,7 @@ static func data(id: String) -> Dictionary:
 				"id": "W", "name": "Тобот W",
 				"primary": Color("eef1f5"), "secondary": Color("2f8fe8"), "accent": Color("8f98a6"), "dark": Color("2a2e36"),
 				"glass": Color("9fe0ff"), "eye": Color("39e8ff"), "rim": Color("3a3d44"),
-				"car": "cross", "speed": 5.4, "power": 1.1, "hp": 110.0, "size": 1.02,
+				"car": "cross", "rig": "x12", "speed": 5.4, "power": 1.1, "hp": 110.0, "size": 1.02,
 				"super_name": "Молния-разряд",
 				"desc": "Умный и точный. Бьёт током.",
 				"super_desc": "Поднимает руки — с неба бьют молнии по всем злодеям рядом!",

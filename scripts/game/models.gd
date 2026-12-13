@@ -281,6 +281,8 @@ const STYLE := {
 ## Строит робота-героя в «боевом» стиле: угловатая броня, машина на груди,
 ## колёса на плечах и голенях, детали машины на спине. Возвращает части тела для анимации.
 static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
+	if d.get("rig", "") == "x12":
+		return MechRig.build(root, d)
 	var id: String = d.id
 	var sty: Dictionary = STYLE.get(id, STYLE["X"])
 	var P: Color = d.primary
@@ -741,6 +743,7 @@ static func build_staff(parent: Node3D) -> Node3D:
 static func build_giant(root: Node3D, a: Dictionary, b: Dictionary) -> Dictionary:
 	var da := a.duplicate()
 	da.id = "★"
+	da.erase("rig")  # большой тобот всегда собирается из деталей
 	da.secondary = b.primary
 	da.dark = Color("2a2e38")
 	da.eye = Color("ffe14a")
@@ -1037,6 +1040,9 @@ static func _strike(p: float) -> float:
 ## Ставит модель в позу. t — время для повторяющихся движений, p — прогресс действия 0..1,
 ## k — плавность перехода (1 — мгновенно, меньше — мягче).
 static func pose(parts: Dictionary, name: String, t: float, p: float = 0.0, ape: bool = false, k: float = 1.0) -> void:
+	if parts.has("mech"):
+		(parts.mech as MechRig).pose(name, t, p, k)
+		return
 	var arm_base := 0.22 if not ape else 0.15
 	var torso := Vector3.ZERO
 	var hips_y := 1.0 if not ape else 0.62

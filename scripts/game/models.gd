@@ -6,6 +6,56 @@ class_name Models
 static var _mat_cache := {}
 
 
+## Общие «потёртости» металла: шумовая карта нормалей и шероховатости.
+## Накладываются трипланарно, поэтому не зависят от формы детали.
+static func _scuff_normal() -> Texture2D:
+	if _mat_cache.has("tex|n"):
+		return _mat_cache["tex|n"]
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	t.as_normal_map = true
+	t.bump_strength = 3.0
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.045
+	n.fractal_octaves = 5
+	t.noise = n
+	_mat_cache["tex|n"] = t
+	return t
+
+
+static func _scuff_rough() -> Texture2D:
+	if _mat_cache.has("tex|r"):
+		return _mat_cache["tex|r"]
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.03
+	n.fractal_octaves = 4
+	t.noise = n
+	var g := Gradient.new()
+	g.set_color(0, Color(0.55, 0.55, 0.55))
+	g.set_color(1, Color(1.0, 1.0, 1.0))
+	t.color_ramp = g
+	_mat_cache["tex|r"] = t
+	return t
+
+
+static func _add_scuffs(m: StandardMaterial3D, strength: float) -> void:
+	m.normal_enabled = true
+	m.normal_texture = _scuff_normal()
+	m.normal_scale = strength
+	m.roughness_texture = _scuff_rough()
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(2.5, 2.5, 2.5)
+	m.uv1_world_triplanar = false
+
+
 static func mat(c: Color, metal: float = 0.2, rough: float = 0.55, emit: float = 0.0) -> StandardMaterial3D:
 	var key := "%s|%s|%s|%s" % [c.to_html(), metal, rough, emit]
 	if _mat_cache.has(key):
@@ -16,7 +66,7 @@ static func mat(c: Color, metal: float = 0.2, rough: float = 0.55, emit: float =
 	m.roughness = rough
 	m.metallic_specular = 0.6
 	m.rim_enabled = true
-	m.rim = 0.25
+	m.rim = 0.2
 	m.rim_tint = 0.4
 	if emit > 0.0:
 		m.emission_enabled = true
@@ -24,19 +74,29 @@ static func mat(c: Color, metal: float = 0.2, rough: float = 0.55, emit: float =
 		m.emission_energy_multiplier = emit
 	if c.a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	elif metal >= 0.5 and rough >= 0.2:
+		_add_scuffs(m, 0.18)
 	_mat_cache[key] = m
 	return m
 
 
-## Блестящая «краска» корпуса робота.
+## Блестящая «краска» корпуса робота: лак поверх металла с лёгкими потёртостями.
 static func paint(c: Color) -> StandardMaterial3D:
 	var key := "paint|" + c.to_html()
 	if _mat_cache.has(key):
 		return _mat_cache[key]
-	var m := mat(c, 0.35, 0.28).duplicate()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = 0.4
+	m.roughness = 0.38
+	m.metallic_specular = 0.6
+	m.rim_enabled = true
+	m.rim = 0.2
+	m.rim_tint = 0.4
 	m.clearcoat_enabled = true
-	m.clearcoat = 0.6
-	m.clearcoat_roughness = 0.15
+	m.clearcoat = 0.7
+	m.clearcoat_roughness = 0.12
+	_add_scuffs(m, 0.08)
 	_mat_cache[key] = m
 	return m
 
@@ -157,6 +217,36 @@ static func plate(parent: Node3D, b: Vector2, t: Vector2, h: float, pos: Vector3
 	return mi
 
 
+## Болт (маленькая шляпка) — для механических деталей.
+static func bolt(parent: Node3D, pos: Vector3, normal_rot: Vector3, r: float = 0.022) -> void:
+	cyl(parent, r, 0.02, pos, mat(Color("b8bec8"), 0.9, 0.3), normal_rot)
+
+
+## Гидравлический поршень: толстая гильза и блестящий шток.
+static func piston(parent: Node3D, a: Vector3, b: Vector3, r: float = 0.035) -> void:
+	var mid := (a + b) * 0.5
+	var len := a.distance_to(b)
+	var holder := pivot(parent, mid)
+	holder.transform = Transform3D(Basis.looking_at(b - a, Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.FORWARD), mid)
+	cyl(holder, r * 1.4, len * 0.55, Vector3(0, 0, len * 0.2), mat(Color("2a2d33"), 0.8, 0.35), Vector3(PI / 2, 0, 0))
+	cyl(holder, r * 0.7, len * 0.6, Vector3(0, 0, -len * 0.2), mat(Color("e4e8f0"), 0.95, 0.1), Vector3(PI / 2, 0, 0))
+
+
+## Шланг: цепочка коротких сегментов между двумя точками с провисанием.
+static func hose(parent: Node3D, a: Vector3, b: Vector3, sag: Vector3, r: float = 0.03, segs: int = 5) -> void:
+	var m := mat(Color("1c1e22"), 0.3, 0.6)
+	var prev := a
+	for i in range(1, segs + 1):
+		var t := float(i) / segs
+		var p := a.lerp(b, t) + sag * sin(t * PI)
+		var mid := (prev + p) * 0.5
+		var h := pivot(parent, mid)
+		if prev.distance_to(p) > 0.001:
+			h.transform = Transform3D(Basis.looking_at(p - prev, Vector3.UP if absf((p - prev).normalized().y) < 0.95 else Vector3.FORWARD), mid)
+		cyl(h, r, prev.distance_to(p) + r, Vector3.ZERO, m, Vector3(PI / 2, 0, 0))
+		prev = p
+
+
 ## Колесо: шина с боковиной, диск с пятью спицами, ступица.
 static func wheel(parent: Node3D, r: float, w: float, pos: Vector3, rim: Color, tire: Color = Color("17181c")) -> Node3D:
 	var p := pivot(parent, pos)
@@ -199,7 +289,7 @@ static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
 	var mp := paint(P)
 	var ms := paint(S)
 	var ma := paint(A)
-	var mframe := mat(Color("3a3f48"), 0.75, 0.35)
+	var mframe := mat(Color("4a505a"), 0.75, 0.38)
 	var mj := mat(Color("23262c"), 0.8, 0.3)
 	var mc := mat(Color("dfe3ea"), 0.95, 0.12)
 	var mg := mat(Color(d.glass.r * 0.1, d.glass.g * 0.13, d.glass.b * 0.2), 0.7, 0.03)
@@ -238,6 +328,11 @@ static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
 		for i in 3:
 			box(shin, Vector3(0.2, 0.025, 0.02), Vector3(0, -0.2 - i * 0.06, 0.235), mj, Vector3(0.18, 0, 0), 0.005)
 		box(shin, Vector3(0.1, 0.05, 0.03), Vector3(0.1 * side, -0.38, 0.24), ml)
+		for by in [-0.06, -0.44]:
+			for bx in [-0.13, 0.13]:
+				bolt(shin, Vector3(bx, by, 0.225), Vector3(PI / 2, 0, 0))
+		piston(shin, Vector3(-0.08 * side, 0.02, -0.2), Vector3(-0.1 * side, -0.4, -0.22), 0.03)
+		box(shin, Vector3(0.24, 0.3, 0.04), Vector3(0, -0.24, -0.235), mframe, Vector3.ZERO, 0.01)
 		if sty.back == "rotor":
 			cyl(shin, 0.035, 0.7, Vector3(0.25 * side, -0.32, 0.0), mat(Color("c8ccd4"), 0.6, 0.3), Vector3(PI / 2, 0, 0))
 		else:
@@ -254,8 +349,17 @@ static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
 	box(torso, Vector3(0.44, 0.26, 0.3), Vector3(0, 0.1, 0), mframe, Vector3.ZERO, 0.03)
 	for i in 3:
 		box(torso, Vector3(0.36, 0.035, 0.05), Vector3(0, 0.02 + i * 0.07, 0.15), mj, Vector3.ZERO, 0.01)
+	for s in [-1, 1]:
+		hose(torso, Vector3(0.18 * s, -0.02, 0.1), Vector3(0.26 * s, 0.3, 0.12), Vector3(0.05 * s, 0, 0.06), 0.028)
+		piston(torso, Vector3(0.14 * s, -0.02, -0.12), Vector3(0.2 * s, 0.3, -0.14), 0.03)
 	var chest := pivot(torso, Vector3(0, 0.44, 0), "chest")
 	parts.chest = chest
+	for s in [-1, 1]:
+		for i in 3:
+			box(chest, Vector3(0.03, 0.035, 0.3), Vector3((0.44 + i * 0.015) * s * cw, -0.12 + i * 0.07, 0.0), mj, Vector3(0, 0, -0.5 * s), 0.008)
+		bolt(chest, Vector3(0.42 * s * cw, 0.26, 0.29), Vector3(PI / 2 - 0.2, 0, 0))
+		bolt(chest, Vector3(0.3 * s * cw, -0.24, 0.24), Vector3(PI / 2, 0, 0))
+	box(chest, Vector3(0.02, 0.5, 0.02), Vector3(0, 0.0, -0.3), mj, Vector3.ZERO, 0.005)
 	# грудь-«капот»: шире вверху, как у героя-трансформера
 	plate(chest, Vector2(0.72 * cw, 0.46), Vector2(1.08 * cw, 0.6), 0.64, Vector3.ZERO, mp)
 	plate(chest, Vector2(0.78 * cw, 0.5), Vector2(0.86 * cw, 0.52), 0.12, Vector3(0, -0.3, 0), mframe)
@@ -282,6 +386,9 @@ static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
 	# лицо: серебряная маска, светящиеся глаза-визор
 	plate(head, Vector2(0.16, 0.06), Vector2(0.24, 0.07), 0.14, Vector3(0, 0.12, 0.16), mc)
 	box(head, Vector3(0.24, 0.055, 0.04), Vector3(0, 0.235, 0.17), me, Vector3.ZERO, 0.01)
+	for i in 3:
+		box(head, Vector3(0.012, 0.07, 0.02), Vector3(-0.04 + i * 0.04, 0.1, 0.2), mj)
+	plate(head, Vector2(0.08, 0.06), Vector2(0.04, 0.05), 0.08, Vector3(0, 0.3, 0.16), mc)
 	box(head, Vector3(0.05, 0.16, 0.12), Vector3(-0.17, 0.16, 0.1), helm_m, Vector3(0, 0.3, 0), 0.01)
 	box(head, Vector3(0.05, 0.16, 0.12), Vector3(0.17, 0.16, 0.1), helm_m, Vector3(0, -0.3, 0), 0.01)
 	match String(sty.crest):
@@ -322,8 +429,17 @@ static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
 		plate(fore, Vector2(0.36, 0.38), Vector2(0.26, 0.28), 0.42, Vector3(0, -0.2, 0), m_fore)
 		plate(fore, Vector2(0.04, 0.3), Vector2(0.04, 0.14), 0.36, Vector3(0.18 * side, -0.2, -0.02), mframe, Vector3(0, 0, 0.1 * side))
 		box(fore, Vector3(0.2, 0.03, 0.03), Vector3(0, -0.12, 0.19), me, Vector3.ZERO, 0.005)
-		box(fore, Vector3(0.26, 0.22, 0.26), Vector3(0, -0.46, 0.01), mj, Vector3.ZERO, 0.04)
-		box(fore, Vector3(0.27, 0.05, 0.1), Vector3(0, -0.4, 0.11), mc, Vector3.ZERO, 0.015)
+		piston(fore, Vector3(-0.06 * side, 0.08, -0.16), Vector3(-0.06 * side, -0.32, -0.17), 0.028)
+		bolt(fore, Vector3(0.0, -0.06, 0.185), Vector3(PI / 2, 0, 0))
+		# кулак: ладонь, четыре пальца из фаланг и большой палец
+		box(fore, Vector3(0.24, 0.16, 0.24), Vector3(0, -0.45, -0.01), mj, Vector3.ZERO, 0.03)
+		for i in 4:
+			var fx := -0.085 + i * 0.057
+			box(fore, Vector3(0.05, 0.07, 0.08), Vector3(fx, -0.5, 0.1), mframe, Vector3(0.3, 0, 0), 0.012)
+			box(fore, Vector3(0.05, 0.08, 0.06), Vector3(fx, -0.57, 0.06), mframe, Vector3(0.9, 0, 0), 0.012)
+			cyl(fore, 0.012, 0.06, Vector3(fx, -0.47, 0.13), mc, Vector3(0, 0, PI / 2))
+		box(fore, Vector3(0.06, 0.12, 0.07), Vector3(-0.13 * side, -0.48, 0.08), mframe, Vector3(0.3, 0, 0.4 * side), 0.012)
+		box(fore, Vector3(0.27, 0.05, 0.1), Vector3(0, -0.39, 0.11), mc, Vector3.ZERO, 0.015)
 		var hand := pivot(fore, Vector3(0, -0.47, 0))
 		parts["arm_l" if side < 0 else "arm_r"] = arm
 		parts["fore_l" if side < 0 else "fore_r"] = fore

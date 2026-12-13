@@ -5,33 +5,79 @@ const PLATFORM_HALF_WIDTH := 4.6
 const PLAY_Z := 3.6
 
 
-static func build_space(parent: Node3D) -> void:
+## Общие настройки «картинки»: тонировка, свечение, мягкие тени в углах (SSAO),
+## отражения неба на металле. На слабом режиме (Compatibility) лишнее просто выключается.
+static func make_env(bg: Color, ambient: Color, ambient_energy: float, sky_top: Color, sky_horizon: Color) -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("070a1c")
+	env.background_color = bg
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("8090c0")
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_color = ambient
+	env.ambient_light_energy = ambient_energy
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = sky_top
+	sm.sky_horizon_color = sky_horizon
+	sm.ground_bottom_color = bg
+	sm.ground_horizon_color = sky_horizon.darkened(0.4)
+	sm.sun_angle_max = 8.0
+	sm.energy_multiplier = 0.55
+	sky.sky_material = sm
+	env.sky = sky
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.1
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.2
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.ssao_enabled = true
+	env.ssao_radius = 1.1
+	env.ssao_intensity = 1.8
+	env.ssao_power = 1.4
+	env.ssil_enabled = true
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.6
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.08
+	return env
+
+
+## Солнце с мягкими тенями.
+static func make_sun(parent: Node3D, rot: Vector3, energy: float, color: Color) -> DirectionalLight3D:
+	var sun := DirectionalLight3D.new()
+	sun.rotation = rot
+	sun.light_energy = energy
+	sun.light_color = color
+	sun.shadow_enabled = true
+	sun.light_specular = 0.6
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # без яркого «солнца» в отражениях
+	sun.light_angular_distance = 1.2
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 40.0
+	parent.add_child(sun)
+	return sun
+
+
+static func build_space(parent: Node3D) -> void:
+	var env := make_env(Color("070a1c"), Color("8090c0"), 0.5, Color("1a2a6a"), Color("6a4ab0"))
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(-30), 0)
-	sun.light_energy = 1.25
-	sun.light_color = Color("fff1dc")
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 40.0
-	parent.add_child(sun)
+	make_sun(parent, Vector3(deg_to_rad(-55), deg_to_rad(-30), 0), 1.35, Color("fff1dc"))
 
 	var rim := DirectionalLight3D.new()
 	rim.rotation = Vector3(deg_to_rad(-20), deg_to_rad(150), 0)
 	rim.light_energy = 0.45
 	rim.light_color = Color("7a8cff")
+	rim.light_specular = 0.25
+	rim.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(rim)
 
 	_stars(parent)
@@ -144,33 +190,20 @@ static func build_platform(parent: Node3D, x0: float, x1: float) -> void:
 
 ## Свет и фон для шахты на астероиде: тёплый оранжево-фиолетовый.
 static func build_mine_env(parent: Node3D) -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("120a1c")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a07a9a")
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.12
+	var env := make_env(Color("120a1c"), Color("a07a9a"), 0.48, Color("3a1a4a"), Color("a0603a"))
 	env.fog_enabled = true
 	env.fog_light_color = Color("3a2040")
 	env.fog_density = 0.008
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-60), deg_to_rad(-25), 0)
-	sun.light_energy = 1.1
-	sun.light_color = Color("ffe0c0")
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 40.0
-	parent.add_child(sun)
+	make_sun(parent, Vector3(deg_to_rad(-60), deg_to_rad(-25), 0), 1.2, Color("ffe0c0"))
 	var rim := DirectionalLight3D.new()
 	rim.rotation = Vector3(deg_to_rad(-15), deg_to_rad(160), 0)
 	rim.light_energy = 0.6
 	rim.light_color = Color("c070ff")
+	rim.light_specular = 0.25
+	rim.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(rim)
 	_stars(parent)
 

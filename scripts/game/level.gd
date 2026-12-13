@@ -55,6 +55,7 @@ var heroes: Array = []
 var enemies: Array = []
 var items: Array = []
 var cam: Camera3D
+var space := {}   # дальний и средний план космоса (параллакс)
 var cam_x := 0.0
 var cam_lock := false
 var lock_x := 0.0
@@ -105,7 +106,7 @@ func _ready() -> void:
 	cfg = LEVELS[level_id]
 	continues_left = int(Game.diff().continues)
 	if level_id == 1:
-		Stage.build_space(self)
+		space = Stage.build_space(self)
 		Stage.build_platform(self, -12.0, float(cfg.end) + 14.0)
 		_build_end_gate(float(cfg.end))
 	else:
@@ -724,6 +725,9 @@ func _update_camera(dt: float) -> void:
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp * (shake_t / 0.3)
 	cam.look_at(Vector3(cam.position.x, 1.1, -0.8) + off * 0.4, Vector3.UP)
 	cam.position += off * 0.25
+	if space.has("far"):
+		(space.far as Node3D).position.x = cam.position.x * 0.96
+		(space.mid as Node3D).position.x = cam.position.x * 0.55
 
 
 func shake(amount: float) -> void:

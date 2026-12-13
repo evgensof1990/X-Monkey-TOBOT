@@ -9,7 +9,10 @@ extends Node3D
 ## превращается в нужный кусок анимации. Удары не проигрываются «как есть»,
 ## а растягиваются под длительность удара в игре, чтобы кулак попадал ровно в момент урона.
 
-const SCENE := "res://assets/models/x12_mech.glb"
+const SCENES := {
+	"x12": "res://assets/models/x12_mech.glb",
+	"x12_noshield": "res://assets/models/x12_mech_noshield.glb",   # тот же робот без щита (тобот Y)
+}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -39,8 +42,8 @@ const MAP := {
 }
 const LOOPS := ["idle", "walk", "run", "cheer"]
 
-static var _scene: PackedScene
-static var _fixed := false
+static var _scenes := {}
+static var _fixed := {}
 
 var ap: AnimationPlayer
 var _cur := ""
@@ -55,14 +58,15 @@ static func build(root: Node3D, d: Dictionary) -> Dictionary:
 
 
 func _setup(d: Dictionary) -> void:
-	if _scene == null:
-		_scene = load(SCENE)
-	var inst := _scene.instantiate()
+	var key: String = d.get("rig", "x12")
+	if not _scenes.has(key):
+		_scenes[key] = load(SCENES[key])
+	var inst: Node = (_scenes[key] as PackedScene).instantiate()
 	add_child(inst)
 	inst.scale = Vector3.ONE * MODEL_SCALE
 	ap = inst.find_child("AnimationPlayer", true, false)
-	if not _fixed:
-		_fixed = true
+	if not _fixed.has(key):
+		_fixed[key] = true
 		_fix_clips()
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_recolor(inst, d)

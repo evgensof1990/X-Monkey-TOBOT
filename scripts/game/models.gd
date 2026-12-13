@@ -281,7 +281,7 @@ const STYLE := {
 ## Строит робота-героя в «боевом» стиле: угловатая броня, машина на груди,
 ## колёса на плечах и голенях, детали машины на спине. Возвращает части тела для анимации.
 static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
-	if d.get("rig", "") == "x12":
+	if MechRig.SCENES.has(d.get("rig", "")):
 		return MechRig.build(root, d)
 	var id: String = d.id
 	var sty: Dictionary = STYLE.get(id, STYLE["X"])
@@ -552,7 +552,60 @@ static func _robot_back(chest: Node3D, back: String, cw: float, mp: Material, ms
 # ---------------------------------------------------------------- МАШИНЫ
 
 ## Машина (или вертолёт), в которую превращается герой. Смотрит вперёд по +Z.
+## Машины из готовых 3D-моделей (авторы — в assets/models/CREDITS.md).
+## Краска кузова в файле помечена материалом PAINT и перекрашивается в цвет тобота.
+const CAR_MODELS := {
+	"minivan": "res://assets/models/cars/minivan.glb",
+	"mini": "res://assets/models/cars/mini.glb",
+	"lambo": "res://assets/models/cars/lambo.glb",
+	"sport": "res://assets/models/cars/sport.glb",
+	"heli": "res://assets/models/cars/heli.glb",
+	"tractor": "res://assets/models/cars/tractor.glb",
+	"suv": "res://assets/models/cars/suv.glb",
+	"cross": "res://assets/models/cars/cross.glb",
+}
+
+
+static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
+	var car := pivot(root, Vector3.ZERO, "car")
+	var key := "scene|" + String(d.car)
+	if not _mat_cache.has(key):
+		_mat_cache[key] = load(CAR_MODELS[String(d.car)])
+	var inst: Node3D = (_mat_cache[key] as PackedScene).instantiate()
+	car.add_child(inst)
+	var rotors: Array = []
+	if String(d.car) == "heli":
+		inst.position.y = 0.45
+	var mp := paint(d.primary)
+	var m2 := mat(Color("2a2e36"), 0.6, 0.4)
+	var mg := mat(Color(d.glass.r * 0.08, d.glass.g * 0.1, d.glass.b * 0.15), 0.75, 0.03)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			if src == null:
+				continue
+			var nm := src.resource_name.to_lower()
+			if src.resource_name == "PAINT":
+				m.set_surface_override_material(i, mp)
+			elif ("glass" in nm or "window" in nm) and not "red" in nm and not "light" in nm:
+				m.set_surface_override_material(i, mg)
+			elif src.resource_name == "PAINT2":
+				m.set_surface_override_material(i, m2)
+			elif src.resource_name == "TINT" and src is BaseMaterial3D:
+				# текстура остаётся, светлые части окрашиваются в цвет тобота
+				var t := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+				t.albedo_color = (d.primary as Color).lightened(0.35)
+				m.set_surface_override_material(i, t)
+	var rotor := inst.find_child("rotor", true, false)
+	if rotor:
+		rotors.append(rotor)
+	return {"car": car, "wheels": [], "rotors": rotors}
+
+
 static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
+	if CAR_MODELS.has(String(d.car)):
+		return _model_car(root, d)
 	var car := pivot(root, Vector3.ZERO, "car")
 	var P: Color = d.primary
 	var S: Color = d.secondary

@@ -149,6 +149,10 @@ https://godotengine.org/download/windows/
 автора DroneMaster, лицензия CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
 Скелет и движения сделаны в Mixamo. Модель лежит в `assets/models/x12_mech.glb`,
 подробности в `assets/models/CREDITS.md`, код — `scripts/game/mech_rig.gd`.
-Чтобы так же оживить другого тобота, нужна модель робота и те же 11 анимаций из Mixamo.
+Тобот Y — тот же робот без щита, в синих цветах. Все восемь машин — готовые 3D-модели
+с Sketchfab, авторы и лицензии перечислены в `assets/models/CREDITS.md`. Часть моделей
+под лицензией CC BY-NC-SA: игру нельзя продавать, только играть дома.
+Чтобы так же оживить другого тобота, нужна модель робота со скелетом из Mixamo
+(анимации уже есть, их можно использовать для любого робота).
 
 Шрифт Russo One — лицензия SIL Open Font License (`assets/fonts/OFL.txt`).

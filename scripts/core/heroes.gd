@@ -42,7 +42,7 @@ static func data(id: String) -> Dictionary:
 				"id": "Y", "name": "Тобот Y",
 				"primary": Color("1f9be0"), "secondary": Color("38c6f0"), "accent": Color("1d2026"), "dark": Color("dfe7f2"),
 				"glass": Color("bfefff"), "eye": Color("ff4a4a"), "rim": Color("c9ced6"),
-				"car": "sport", "speed": 5.6, "power": 1.05, "hp": 100.0, "size": 1.0,
+				"car": "sport", "rig": "x12_noshield", "speed": 5.6, "power": 1.05, "hp": 100.0, "size": 1.0,
 				"super_name": "Скоростной пинок",
 				"desc": "Мастер ударов ногами. Очень быстрый.",
 				"super_desc": "Супербыстрый пинок — злодей улетает очень далеко и сбивает других!",

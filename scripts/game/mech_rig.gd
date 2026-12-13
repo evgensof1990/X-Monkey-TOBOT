@@ -1,0 +1,156 @@
+class_name MechRig
+extends Node3D
+## Детальный робот со скелетом и настоящими анимациями движения.
+## Модель: "X-12 Mech" (https://skfb.ly/FFIp) автора DroneMaster, лицензия CC BY 4.0.
+## Скелет и движения сделаны в Mixamo, каждая деталь привязана к одной кости целиком,
+## поэтому броня не гнётся и не растягивается.
+##
+## Игра по-прежнему зовёт Models.pose(parts, имя_позы, ...): здесь имя позы
+## превращается в нужный кусок анимации. Удары не проигрываются «как есть»,
+## а растягиваются под длительность удара в игре, чтобы кулак попадал ровно в момент урона.
+
+const SCENE := "res://assets/models/x12_mech.glb"
+const FPS := 30.0
+const BLEND := 0.12
+const MODEL_SCALE := 1.3
+
+# поза -> [анимация, режим, параметры]
+#  loop  — играет по кругу со своей скоростью
+#  prog  — кадр зависит от прогресса действия: [начало, кадр удара, конец]
+#  hold  — замереть на кадре
+const MAP := {
+	"idle": ["idle", "loop", 1.0],
+	"walk": ["walk", "loop", 1.6],
+	"run": ["run", "loop", 1.3],
+	"punch": ["punch", "prog", [4, 16, 30]],
+	"punch2": ["punch2", "prog", [21, 35, 50]],
+	"kick": ["kick", "prog", [6, 20, 36]],
+	"throw": ["punch2", "prog", [21, 35, 50]],
+	"uppercut": ["punch2", "prog", [21, 35, 50]],
+	"airkick": ["kick", "hold", 20],
+	"spin": ["kick", "hold", 20],
+	"jump": ["jump", "prog", [16, 18, 22]],
+	"fall": ["jump", "hold", 25],
+	"hurt": ["hurt", "prog", [2, 10, 26]],
+	"air": ["down", "prog", [6, 14, 22]],
+	"down": ["down", "prog", [18, 30, 46]],
+	"crouch": ["getup", "prog", [34, 55, 72]],
+	"cheer": ["cheer", "loop", 1.0],
+}
+const LOOPS := ["idle", "walk", "run", "cheer"]
+
+static var _scene: PackedScene
+static var _fixed := false
+
+var ap: AnimationPlayer
+var _cur := ""
+var _last_us := 0
+
+
+static func build(root: Node3D, d: Dictionary) -> Dictionary:
+	var r := MechRig.new()
+	root.add_child(r)
+	r._setup(d)
+	return {"mech": r, "chest": r, "hand_r": r, "hips": r}
+
+
+func _setup(d: Dictionary) -> void:
+	if _scene == null:
+		_scene = load(SCENE)
+	var inst := _scene.instantiate()
+	add_child(inst)
+	inst.scale = Vector3.ONE * MODEL_SCALE
+	ap = inst.find_child("AnimationPlayer", true, false)
+	if not _fixed:
+		_fixed = true
+		_fix_clips()
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_recolor(inst, d)
+	_last_us = Time.get_ticks_usec()
+	pose("idle", 0.0, 0.0)
+
+
+## Готовим клипы один раз: зацикливание и убираем лишние сдвиги тела,
+## потому что прыжок и отлёт при ударе игра делает сама.
+func _fix_clips() -> void:
+	for n in LOOPS:
+		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	for n in ["down", "jump", "hurt", "getup", "punch", "kick"]:
+		var a := ap.get_animation(n)
+		for ti in a.get_track_count():
+			if a.track_get_type(ti) != Animation.TYPE_POSITION_3D:
+				continue
+			if not String(a.track_get_path(ti)).ends_with(":Hips"):
+				continue
+			var p0: Vector3 = a.track_get_key_value(ti, 0)
+			for k in a.track_get_key_count(ti):
+				var p: Vector3 = a.track_get_key_value(ti, k)
+				if n == "down" or n == "hurt" or n == "getup":
+					p.x = p0.x
+					p.z = p0.z
+				elif n == "jump":
+					p.x = p0.x
+					p.z = p0.z
+					p.y = minf(p.y, p0.y)
+				else:
+					# короткий выпад вперёд оставляем, но вполовину
+					p.x = lerpf(p0.x, p.x, 0.5)
+					p.z = lerpf(p0.z, p.z, 0.5)
+				a.track_set_key_value(ti, k, p)
+
+
+func _recolor(inst: Node, d: Dictionary) -> void:
+	var P: Color = d.primary
+	var S: Color = d.secondary
+	var A: Color = d.get("accent", S)
+	var by_name := {
+		"Mater01": Models.paint(P), "Corroga": Models.paint(P), "FrontCol": Models.paint(P),
+		"Materia": Models.paint(S),
+		"Mater03": Models.paint(A),
+		"Mater02": Models.mat(Color("5a606a"), 0.75, 0.38),
+		"Corro01": Models.mat(Color("6c727c"), 0.8, 0.34),
+		"Mater04": Models.mat(Color("2a2d33"), 0.8, 0.3),
+		"Black": Models.mat(Color("1c1e22"), 0.7, 0.35),
+		"Black_1": Models.mat(Color("23262c"), 0.8, 0.3),
+		"Foregrou": Models.mat(Color("1c1e22"), 0.7, 0.35),
+		"Low_E_G": Models.glow(d.eye, 1.2),
+		"Purple": Models.glow(d.eye, 1.2),
+	}
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			var key := src.resource_name if src else ""
+			if by_name.has(key):
+				m.set_surface_override_material(i, by_name[key])
+
+
+## t — время или фаза шага, p — прогресс действия 0..1 (как у остальных моделей).
+func pose(name: String, t: float, p: float, _k: float = 1.0) -> void:
+	var now := Time.get_ticks_usec()
+	var dt := clampf((now - _last_us) / 1000000.0, 0.0, 0.1)
+	_last_us = now
+	var m: Array = MAP.get(name, MAP["idle"])
+	var clip: String = m[0]
+	var a := ap.get_animation(clip)
+	var time := 0.0
+	match String(m[1]):
+		"loop":
+			time = fposmod(t * float(m[2]), a.length)
+		"hold":
+			time = float(m[2]) / FPS
+		"prog":
+			var f: Array = m[2]
+			# кадр удара приходится примерно на 37% длительности действия в игре
+			var fr := 0.0
+			if p < 0.37:
+				fr = lerpf(f[0], f[1], p / 0.37)
+			else:
+				fr = lerpf(f[1], f[2], (p - 0.37) / 0.63)
+			time = fr / FPS
+	time = clampf(time, 0.0, a.length)
+	if clip != _cur:
+		ap.play(clip, BLEND if _cur != "" else 0.0, 0.0)
+		_cur = clip
+	ap.seek(time, false)
+	ap.advance(dt)

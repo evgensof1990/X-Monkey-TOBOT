@@ -40,6 +40,9 @@ var shadow: MeshInstance3D
 var squash := 0.0
 var blend_speed := 16.0
 var _step_t := 0.0
+var _walk_ph := 0.0
+var _lean := 0.0
+var _last_vx := 0.0     # фаза шага: идёт от реальной скорости, чтобы ноги не скользили
 
 
 func _ready() -> void:
@@ -253,7 +256,13 @@ func _visuals(dt: float) -> void:
 	model.rotation.y = lerp_angle(model.rotation.y, target_yaw, minf(1.0, dt * 18.0))
 	var pn := pose_name()
 	var fast := pn in ["punch", "punch2", "kick", "uppercut", "slam", "throw", "airkick"]
-	Models.pose(parts, pn, anim_t, pose_progress(), is_ape, minf(1.0, dt * (34.0 if fast else blend_speed)))
+	var pt := anim_t
+	if pn in ["walk", "run"] and not is_ape:
+		var hs := Vector2(vel.x, vel.z).length()
+		_walk_ph += dt * hs * (2.17 if pn == "run" else 2.7) / maxf(size, 0.5)
+		pt = _walk_ph
+	Models.pose(parts, pn, pt, pose_progress(), is_ape, minf(1.0, dt * (34.0 if fast else blend_speed)))
+
 	# Сжатие при приземлении и растяжение в прыжке
 	squash = move_toward(squash, 0.0, dt * 2.5)
 	var sq := squash * sin(minf(1.0, squash * 3.0) * PI * 0.5)

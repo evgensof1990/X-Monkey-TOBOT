@@ -1,6 +1,32 @@
 class_name Fx
 ## Эффекты: искры от ударов, взрывы, всплывающие надписи.
 
+# Готовые сетки и кривые используются повторно, чтобы не создавать их на каждый удар.
+static var _balls := {}
+static var _curve: Curve
+static var _dust_curve: Curve
+static var _dust_mat: StandardMaterial3D
+
+
+static func _fade_curve() -> Curve:
+	if _curve == null:
+		_curve = Curve.new()
+		_curve.add_point(Vector2(0, 1))
+		_curve.add_point(Vector2(1, 0))
+	return _curve
+
+
+static func _ball(size: float) -> SphereMesh:
+	var k := snappedf(size, 0.01)
+	if not _balls.has(k):
+		var sm := SphereMesh.new()
+		sm.radius = k
+		sm.height = k * 2.0
+		sm.radial_segments = 6
+		sm.rings = 3
+		_balls[k] = sm
+	return _balls[k]
+
 
 static func _tween_free(node: Node3D, dur: float, end_scale: Vector3) -> void:
 	var tw := node.create_tween()
@@ -151,16 +177,8 @@ static func particles(parent: Node, pos: Vector3, color: Color, amount: int = 16
 	p.gravity = Vector3(0, gravity, 0)
 	p.scale_amount_min = 0.5
 	p.scale_amount_max = 1.2
-	var c := Curve.new()
-	c.add_point(Vector2(0, 1))
-	c.add_point(Vector2(1, 0))
-	p.scale_amount_curve = c
-	var sm := SphereMesh.new()
-	sm.radius = size
-	sm.height = size * 2.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	p.mesh = sm
+	p.scale_amount_curve = _fade_curve()
+	p.mesh = _ball(size)
 	p.material_override = Models.glow(color, 3.0)
 	parent.add_child(p)
 	p.global_position = pos
@@ -182,22 +200,18 @@ static func dust(parent: Node, pos: Vector3, amount: int = 6, size: float = 0.18
 	p.gravity = Vector3(0, 0.5, 0)
 	p.damping_min = 3.0
 	p.damping_max = 4.0
-	var c := Curve.new()
-	c.add_point(Vector2(0, 0.6))
-	c.add_point(Vector2(0.3, 1.0))
-	c.add_point(Vector2(1, 0))
-	p.scale_amount_curve = c
-	var sm := SphereMesh.new()
-	sm.radius = size
-	sm.height = size * 2.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	p.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.85, 0.88, 0.95, 0.5)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	p.material_override = m
+	if _dust_curve == null:
+		_dust_curve = Curve.new()
+		_dust_curve.add_point(Vector2(0, 0.6))
+		_dust_curve.add_point(Vector2(0.3, 1.0))
+		_dust_curve.add_point(Vector2(1, 0))
+		_dust_mat = StandardMaterial3D.new()
+		_dust_mat.albedo_color = Color(0.85, 0.88, 0.95, 0.5)
+		_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.scale_amount_curve = _dust_curve
+	p.mesh = _ball(size)
+	p.material_override = _dust_mat
 	parent.add_child(p)
 	p.global_position = pos + Vector3(0, 0.1, 0)
 	p.emitting = true

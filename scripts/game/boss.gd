@@ -17,7 +17,7 @@ func setup(_k: String) -> void:
 	size = 2.4
 	max_hp = 650.0 * float(Game.diff().boss_hp)
 	if Game.players.size() > 1:
-		max_hp *= 1.4
+		max_hp *= 1.0 + 0.4 * (Game.players.size() - 1)
 	hp = max_hp
 	speed = 2.3
 	reach = 3.0
@@ -169,7 +169,7 @@ func _special(dt: float) -> void:
 			vel = Vector3.ZERO
 			if t > 0.6 and not _hit_done:
 				_hit_done = true
-				var n := 2 if Game.players.size() < 2 else 3
+				var n := 1 + Game.players.size()
 				level.boss_summon(n, summon_kind)
 			if t > 1.6:
 				_end_move()

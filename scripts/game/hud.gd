@@ -39,7 +39,7 @@ func _ready() -> void:
 	super_label = UiKit.label("", 56, Color("7dffea"), 14)
 	super_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	super_label.size = Vector2(1000, 80)
-	super_label.position = Vector2(-500, 150)
+	super_label.position = Vector2(-500, 150 if level.heroes.size() < 3 else 210)
 	root.add_child(super_label)
 
 	go_label = UiKit.label("ВПЕРЁД! >>>", 56, Color("7dff6a"), 14)
@@ -66,7 +66,7 @@ func _ready() -> void:
 
 	combine_box = Control.new()
 	combine_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	combine_box.position = Vector2(-160, 20)
+	combine_box.position = Vector2(-160, 20 if level.heroes.size() < 3 else 142)
 	combine_box.visible = level.heroes.size() > 1
 	root.add_child(combine_box)
 	combine_box.add_child(UiKit.rect(Color(0.05, 0.04, 0.15, 0.7), Vector2(0, 0), Vector2(320, 56)))
@@ -95,6 +95,9 @@ func _make_panel(root: Control, h: Hero, i: int) -> Dictionary:
 	var box := Control.new()
 	if i == 0:
 		box.position = Vector2(24, 18)
+	elif i == 2:
+		box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		box.position = Vector2(-190, 18)
 	else:
 		box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		box.position = Vector2(-24 - 380, 18)
@@ -106,7 +109,7 @@ func _make_panel(root: Control, h: Hero, i: int) -> Dictionary:
 	letter.position = Vector2(8, 8)
 	letter.size = Vector2(88, 88)
 	box.add_child(letter)
-	var pl := UiKit.label("%d ИГРОК" % (i + 1), 16, Color("ff4a5a") if i == 0 else Color("4aa8ff"), 6)
+	var pl := UiKit.label("%d ИГРОК" % (i + 1), 16, [Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")][mini(i, 2)], 6)
 	pl.position = Vector2(8, 78)
 	pl.size = Vector2(88, 24)
 	box.add_child(pl)

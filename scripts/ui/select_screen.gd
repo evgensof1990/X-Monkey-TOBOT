@@ -3,10 +3,12 @@ extends Node3D
 ## наверху — две подставки: на каждой большой робот того, кого сейчас выбирает игрок,
 ## и его машина рядом. Каждый игрок нажимает A (или J/K на клавиатуре), чтобы присоединиться,
 ## выбирает стрелками (влево/вправо, вверх/вниз по рядам) и подтверждает.
+## Играть можно до трёх игроков (например, клавиатура и два джойстика).
 ## Двое игроков не могут взять одного и того же тобота.
 
-const STAND_X := [-3.3, 3.3]
-const PLAYER_COL := [Color("ff4a5a"), Color("4aa8ff")]
+const MAX_PLAYERS := 3
+const STAND_POS := [Vector3(-3.6, 0, 0), Vector3(3.6, 0, 0), Vector3(0, 0, -1.6)]
+const PLAYER_COL := [Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")]
 const CARD := Vector2(104, 122)
 const GAP := 10.0
 const CAR_NAMES := {
@@ -33,13 +35,16 @@ func _ready() -> void:
 	cam.current = true
 	cam.position = Vector3(0, 2.6, 11.8)
 	cam.look_at(Vector3(0, 1.55, 0), Vector3.UP)
-	for p in 2:
+	for p in MAX_PLAYERS:
 		stands.append(_make_stand(p))
 	_build_ui()
 	Sfx.music("music_title")
 	if OS.get_cmdline_user_args().has("--select-demo"):
 		# для проверки экрана: два игрока, первый уже выбрал
 		slots = [{"device": -10, "cursor": 2, "locked": true}, {"device": -11, "cursor": 6, "locked": false}]
+		if OS.get_cmdline_user_args().has("--three"):
+			slots.append({"device": -12, "cursor": 4, "locked": true})
+			_celebrate(2)
 		_celebrate(0)
 	_refresh()
 
@@ -48,7 +53,7 @@ func _ready() -> void:
 
 func _make_stand(p: int) -> Dictionary:
 	var root := Node3D.new()
-	root.position = Vector3(STAND_X[p], 0, 0)
+	root.position = STAND_POS[p]
 	add_child(root)
 	Models.cyl(root, 1.25, 0.16, Vector3(0, 0.08, 0), Models.mat(Color("3a4054"), 0.8, 0.28))
 	Models.cyl(root, 1.05, 0.18, Vector3(0, 0.1, 0), Models.mat(Color("596179"), 0.7, 0.32))
@@ -71,9 +76,9 @@ func _make_stand(p: int) -> Dictionary:
 	holder.position.y = 0.19
 	root.add_child(holder)
 	var car_holder := Node3D.new()
-	var side := -1.0 if p == 0 else 1.0
-	car_holder.position = Vector3(1.55 * side, 0.0, -2.0)
-	car_holder.rotation.y = 0.9 * side
+	var side: float = [-1.0, 1.0, 0.0][p]
+	car_holder.position = Vector3(1.55 * side, 0.0, -2.0) if p < 2 else Vector3(-1.9, 0.0, -1.2)
+	car_holder.rotation.y = 0.9 * side if p < 2 else -0.9
 	car_holder.scale = Vector3.ONE * 0.8
 	root.add_child(car_holder)
 	var lbl := Label3D.new()
@@ -182,7 +187,7 @@ func _build_ui() -> void:
 		nm.size = Vector2(CARD.x, 34)
 		panel.add_child(nm)
 		var frames: Array = []
-		for p in 2:
+		for p in MAX_PLAYERS:
 			var f := Panel.new()
 			var fs := StyleBoxFlat.new()
 			fs.draw_center = false
@@ -198,7 +203,7 @@ func _build_ui() -> void:
 			f.visible = false
 			panel.add_child(f)
 			var tag := UiKit.label("%dИ" % (p + 1), 16, Color.WHITE, 5)
-			tag.position = Vector2(-4 if p == 0 else CARD.x - 30, -14)
+			tag.position = Vector2([-4.0, CARD.x - 30.0, CARD.x / 2.0 - 17.0][p], -14)
 			tag.size = Vector2(34, 22)
 			f.add_child(tag)
 			frames.append(f)
@@ -209,12 +214,17 @@ func _build_ui() -> void:
 		panel.add_child(ready)
 		cards.append({"panel": panel, "frames": frames, "ready": ready})
 
-	for p in 2:
+	for p in MAX_PLAYERS:
 		var l := UiKit.label("", 20, Color.WHITE, 7)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.size = Vector2(400, 200)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		if p == 0:
+		if p == 2:
+			l.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			l.size = Vector2(440, 60)
+			l.position = Vector2(-220, 76)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		elif p == 0:
 			l.position = Vector2(20, 84)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		else:
@@ -267,8 +277,8 @@ func _physics_process(_dt: float) -> void:
 	for dev in Pads.devices():
 		var s := _slot_of(dev)
 		if s < 0:
-			if Pads.just(dev, "confirm") and slots.size() < 2:
-				var c: int = 0 if slots.is_empty() else (slots[0].cursor + 1) % Heroes.ORDER.size()
+			if Pads.just(dev, "confirm") and slots.size() < MAX_PLAYERS:
+				var c: int = 0 if slots.is_empty() else (slots[slots.size() - 1].cursor + 1) % Heroes.ORDER.size()
 				slots.append({"device": dev, "cursor": c, "locked": false})
 				Sfx.play("confirm", 0.0)
 				start_t = -1.0
@@ -320,31 +330,38 @@ func _celebrate(p: int) -> void:
 
 
 func _refresh(pop: bool = false) -> void:
-	for p in 2:
+	for p in MAX_PLAYERS:
 		var l: Label = slot_labels[p]
-		l.add_theme_color_override("font_color", Color("ffb0ba") if p == 0 else Color("b0d4ff"))
+		l.add_theme_color_override("font_color", [Color("ffb0ba"), Color("b0d4ff"), Color("b8ffc4")][p])
 		var st: Dictionary = stands[p]
 		if p >= slots.size():
 			if p == 0:
 				l.text = "1 ИГРОК\nНажми A на джойстике\n(или J/K на клавиатуре)"
 				_show(0, 0, false)
 				st.label.text = "?"
-			else:
+			elif p == 1:
 				l.text = "2 ИГРОК\nНажми A на втором джойстике,\nчтобы играть вдвоём" if slots.size() == 1 else ""
 				_show(1, -1, false)
 				st.label.text = "2 ИГРОК\nжми A" if slots.size() == 1 else ""
+			else:
+				l.text = "3 ИГРОК: нажми A, чтобы играть втроём" if slots.size() == 2 else ""
+				_show(2, -1, false)
+				st.label.text = "3 ИГРОК\nжми A" if slots.size() == 2 else ""
 			continue
 		var sl: Dictionary = slots[p]
 		var d := Heroes.data(Heroes.ORDER[sl.cursor])
 		var status := "ГОТОВ!" if sl.locked else ("Занят другим игроком!" if _taken(sl.cursor, p) else "Нажми A, чтобы выбрать")
-		l.text = "%d ИГРОК (%s)\n%s — %s\nСуперудар «%s»: %s\n%s" % [p + 1, Pads.device_name(sl.device), d.name, d.desc, d.super_name, d.super_desc, status]
+		if p == 2:
+			l.text = "3 ИГРОК (%s): %s\n%s" % [Pads.device_name(sl.device), d.name, status]
+		else:
+			l.text = "%d ИГРОК (%s)\n%s — %s\nСуперудар «%s»: %s\n%s" % [p + 1, Pads.device_name(sl.device), d.name, d.desc, d.super_name, d.super_desc, status]
 		_show(p, sl.cursor, pop)
 		st.label.text = ""
 	for i in cards.size():
 		var c: Dictionary = cards[i]
 		var any_here := false
 		var locked_here := false
-		for p in 2:
+		for p in MAX_PLAYERS:
 			var on: bool = p < slots.size() and slots[p].cursor == i
 			(c.frames[p] as Panel).visible = on
 			if on:
@@ -360,7 +377,7 @@ func _refresh(pop: bool = false) -> void:
 
 func _process(dt: float) -> void:
 	t += dt
-	for p in 2:
+	for p in MAX_PLAYERS:
 		var st: Dictionary = stands[p]
 		if st.shown < 0:
 			continue
@@ -369,16 +386,18 @@ func _process(dt: float) -> void:
 		var pn: String = st.pose
 		Models.pose(v.parts, pn, t + p * 0.7, 0.0)
 		var r: Node3D = v.robot
-		var base_yaw := 0.35 if p == 0 else -0.35
+		var base_yaw: float = [0.35, -0.35, 0.0][p]
 		r.rotation.y = base_yaw + sin(t * 0.7 + p) * 0.45
 		for rt in v.rotors:
 			(rt as Node3D).rotate_y(dt * 25.0)
 		(st.ring as Node3D).rotation.y += dt * 0.8
 	var pulse := 1.0 + 0.05 * sin(t * 6.0)
 	for i in cards.size():
-		for p in 2:
+		var any_on := false
+		for p in MAX_PLAYERS:
 			var f: Panel = cards[i].frames[p]
 			if f.visible:
 				f.modulate.a = 0.75 + 0.25 * sin(t * 8.0 + p * 1.5)
-		if (cards[i].frames[0] as Panel).visible or (cards[i].frames[1] as Panel).visible:
+				any_on = true
+		if any_on:
 			(cards[i].panel as Panel).scale = Vector2.ONE * 1.1 * pulse / 1.05

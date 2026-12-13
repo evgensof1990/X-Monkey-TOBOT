@@ -1,11 +1,15 @@
 class_name GiantTobot
 extends Fighter
-## Большой соединённый тобот. Первый игрок ходит и прыгает, второй бьёт и делает Мега-удар.
+## Большой соединённый тобот.
+## Двое: первый игрок ходит и прыгает, второй бьёт и делает Мега-удар.
+## Трое: первый ходит, второй бьёт, третий прыгает и делает Мега-удар.
 
 const DURATION := 25.0
 
 var driver: Hero
 var puncher: Hero
+var jumper: Hero       # кто прыгает и делает Мега-удар (при троих — третий игрок)
+var members: Array = []
 var time_left := DURATION
 var combo := 0
 var combo_queued := false
@@ -15,12 +19,14 @@ var _hits := {}
 var board: Node3D       # большая летающая платформа (на уровне полёта)
 
 
-func setup(a: Hero, b: Hero) -> void:
-	driver = a
-	puncher = b
-	max_hp = 220.0
+func setup(crew: Array) -> void:
+	members = crew.duplicate()
+	driver = crew[0]
+	puncher = crew[1]
+	jumper = crew[2] if crew.size() > 2 else driver
+	max_hp = 220.0 if crew.size() < 3 else 300.0
 	hp = max_hp
-	size = 1.8
+	size = 1.8 if crew.size() < 3 else 2.05
 	team = 0
 	heavy = true
 
@@ -31,7 +37,7 @@ func _ready() -> void:
 	add_child(model)
 	var inner := Node3D.new()
 	model.add_child(inner)
-	parts = Models.build_giant(inner, driver.data, puncher.data)
+	parts = Models.build_giant(inner, driver.data, puncher.data, members[2].data if members.size() > 2 else {})
 	inner.scale = Vector3.ONE * size
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -90,7 +96,7 @@ func _tick(dt: float) -> void:
 				var want: int = S.WALK if mv.length() > 0.15 else S.IDLE
 				if state != want:
 					set_state(want)
-				if Pads.just(driver.device, "jump"):
+				if Pads.just(jumper.device, "jump"):
 					vel.y = 11.0
 					position.y = 0.01
 					set_state(S.JUMP)
@@ -100,7 +106,7 @@ func _tick(dt: float) -> void:
 				set_state(S.IDLE)
 			if Pads.just(puncher.device, "attack"):
 				_start_attack(0)
-			elif Pads.just(puncher.device, "super") and mega >= 100.0:
+			elif Pads.just(jumper.device if members.size() > 2 else puncher.device, "super") and mega >= 100.0:
 				mega = 0.0
 				set_state(S.SUPER)
 				Sfx.play("super", 0.0)
@@ -170,8 +176,8 @@ func _hit(reach: float, dmg: float, knock: Vector3, launch: bool) -> int:
 				Fx.spark(level, e.chest(), Color("ffe14a"), 1.4)
 				Fx.particles(level, e.chest(), Color("ffe14a"), 10, 6.0, 0.4, 0.1)
 				mega = minf(100.0, mega + 6.0)
-				driver.score += 10
-				puncher.score += 10
+				for m in members:
+					m.score += 10
 	n += level.deflect_items(self, reach)
 	if n > 0:
 		level.hitstop(0.07)

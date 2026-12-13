@@ -18,7 +18,7 @@ func setup(_k: String) -> void:
 	kind = "admiral"
 	max_hp = 600.0 * float(Game.diff().boss_hp)
 	if Game.players.size() > 1:
-		max_hp *= 1.4
+		max_hp *= 1.0 + 0.4 * (Game.players.size() - 1)
 	hp = max_hp
 	size = 2.6
 	speed = 4.0

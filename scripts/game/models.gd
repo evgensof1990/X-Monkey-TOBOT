@@ -793,7 +793,7 @@ static func build_staff(parent: Node3D) -> Node3D:
 
 
 ## Большой соединённый тобот (два героя в одном). Цвета берутся от обоих.
-static func build_giant(root: Node3D, a: Dictionary, b: Dictionary) -> Dictionary:
+static func build_giant(root: Node3D, a: Dictionary, b: Dictionary, c: Dictionary = {}) -> Dictionary:
 	var da := a.duplicate()
 	da.id = "★"
 	da.erase("rig")  # большой тобот всегда собирается из деталей
@@ -812,6 +812,23 @@ static func build_giant(root: Node3D, a: Dictionary, b: Dictionary) -> Dictionar
 	for side in [-1, 1]:
 		box(chest, Vector3(0.1, 0.9, 0.5), Vector3(0.62 * side, 0.4, -0.4), mb, Vector3(0.2, 0, 0.5 * side))
 	box(chest, Vector3(0.4, 0.4, 0.06), Vector3(0, 0.02, 0.33), glow(Color("ffe14a"), 2.0), Vector3(0, 0, PI / 4))
+	if not c.is_empty():
+		# третий герой: шлем-гребень, наплечные пушки и реактивный ранец его цвета
+		var mc := paint(c.primary)
+		var ms := paint(c.secondary)
+		box(chest, Vector3(0.7, 0.5, 0.3), Vector3(0, 0.25, -0.42), mc, Vector3.ZERO, 0.06)
+		for side in [-1, 1]:
+			cyl(chest, 0.1, 0.36, Vector3(0.22 * side, 0.0, -0.55), ms, Vector3.ZERO, 0.14)
+			sph(chest, 0.08, Vector3(0.22 * side, -0.2, -0.55), glow(Color("ffb040"), 3.0))
+			var arm2: Node3D = parts["arm_l" if side < 0 else "arm_r"]
+			cyl(arm2, 0.07, 0.5, Vector3(0.12 * side, 0.42, -0.08), mc, Vector3(PI / 2, 0, 0))
+		for side in [-1, 1]:
+			box(chest, Vector3(0.16, 0.42, 0.08), Vector3(0.36 * side, 0.02, 0.32), mc, Vector3(0, 0, 0.15 * side), 0.03)
+			var thigh: Node3D = parts.get("leg_l" if side < 0 else "leg_r", null)
+			if thigh:
+				box(thigh, Vector3(0.36, 0.26, 0.42), Vector3(0, -0.15, 0.04), mc, Vector3.ZERO, 0.04)
+		var head: Node3D = parts.get("head", chest)
+		box(head, Vector3(0.08, 0.22, 0.42), Vector3(0, 0.36, -0.02), mc, Vector3.ZERO, 0.03)
 	return parts
 
 

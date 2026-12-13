@@ -265,21 +265,31 @@ static func build_elevator(parent: Node3D) -> Node3D:
 	return el
 
 
+const HIGHWAY_SEG := 6.0
+
+
 ## Космический энергомост для полёта на ховербайках.
-static func build_highway(parent: Node3D, x0: float, x1: float) -> void:
+## Возвращает куски, чтобы уровень переносил их вперёд — так дорога не кончается.
+static func build_highway(parent: Node3D, x0: float, x1: float) -> Array:
 	var road := Models.glow(Color(0.25, 0.6, 1.0, 0.25), 1.2)
 	var line := Models.glow(Color("38e0ff"), 3.0)
 	var pink := Models.glow(Color("ff4fb0"), 3.0)
 	var rock := Models.mat(Color("5a4a50"), 0.0, 0.95)
+	var segs: Array = []
 	var x := x0
 	var i := 0
 	while x < x1:
-		Models.box(parent, Vector3(6.0, 0.05, PLATFORM_HALF_WIDTH * 2.0), Vector3(x + 3.0, -0.6, 0), road)
-		Models.box(parent, Vector3(3.0, 0.03, 0.1), Vector3(x + 1.5, -0.55, 0), line)
-		Models.box(parent, Vector3(6.0, 0.1, 0.1), Vector3(x + 3.0, -0.55, PLATFORM_HALF_WIDTH), pink)
-		Models.box(parent, Vector3(6.0, 0.1, 0.1), Vector3(x + 3.0, -0.55, -PLATFORM_HALF_WIDTH), pink)
+		var seg := Node3D.new()
+		seg.position.x = x
+		parent.add_child(seg)
+		segs.append(seg)
+		Models.box(seg, Vector3(HIGHWAY_SEG, 0.05, PLATFORM_HALF_WIDTH * 2.0), Vector3(3.0, -0.6, 0), road)
+		Models.box(seg, Vector3(3.0, 0.03, 0.1), Vector3(1.5, -0.55, 0), line)
+		Models.box(seg, Vector3(HIGHWAY_SEG, 0.1, 0.1), Vector3(3.0, -0.55, PLATFORM_HALF_WIDTH), pink)
+		Models.box(seg, Vector3(HIGHWAY_SEG, 0.1, 0.1), Vector3(3.0, -0.55, -PLATFORM_HALF_WIDTH), pink)
 		if i % 2 == 0:
 			var r := randf_range(1.0, 3.5)
-			Models.sph(parent, r, Vector3(x + randf_range(0, 6), randf_range(-6, 6), randf_range(-22, -9)), rock, Vector3(1, randf_range(0.6, 1.0), 1))
-		x += 6.0
+			Models.sph(seg, r, Vector3(randf_range(0, 6), randf_range(-6, 6), randf_range(-22, -9)), rock, Vector3(1, randf_range(0.6, 1.0), 1))
+		x += HIGHWAY_SEG
 		i += 1
+	return segs

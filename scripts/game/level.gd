@@ -90,6 +90,8 @@ var lasers: Array = []
 var hover_t := 0.0
 var hover_start_x := 0.0
 var obstacles: Array = []
+var scroll := 0.0           # скорость полёта (камера едет сама) — её добавляем к скорости героев
+var highway: Array = []     # куски дороги, которые переставляются вперёд (дорога бесконечная)
 
 
 func setup(d: Dictionary) -> void:
@@ -110,7 +112,7 @@ func _ready() -> void:
 		Stage.build_mine_env(self)
 		Stage.build_mine(self, 10.0, float(cfg.hangar_x) + 10.0)
 		Stage.build_elevator_floor(self, -12.0, 10.0)
-		Stage.build_highway(self, float(cfg.hangar_x) + 8.0, float(cfg.hangar_x) + float(cfg.hover_len) + 60.0)
+		highway = Stage.build_highway(self, float(cfg.hangar_x) + 8.0, float(cfg.hangar_x) + 8.0 + 96.0)
 		shaft = Stage.build_shaft(self)
 		Stage.build_elevator(self)
 		_build_hangar(float(cfg.hangar_x))
@@ -231,15 +233,18 @@ func _physics_process(dt: float) -> void:
 		"fight":
 			_fight_phase(dt)
 		"hover":
+			scroll = 9.0
 			_hover_phase(dt)
 		"boss":
 			if level_id == 2:
-				cam_x += 8.0 * dt
+				scroll = 8.0
+				cam_x += scroll * dt
 				_hover_obstacles_tick(dt)
 		"win":
 			win_t += dt
 			if level_id == 2:
-				cam_x += 6.0 * dt * maxf(0.0, 1.0 - win_t / 3.0)
+				scroll = 6.0 * maxf(0.0, 1.0 - win_t / 3.0)
+				cam_x += scroll * dt
 			for h in heroes:
 				if not h.out and not h.riding:
 					h.vel = Vector3.ZERO
@@ -247,6 +252,9 @@ func _physics_process(dt: float) -> void:
 				_finish(true)
 		"over":
 			_over_phase(dt)
+	if phase not in ["hover", "boss", "win"] or level_id != 2:
+		scroll = 0.0
+	_recycle_highway()
 	items = items.filter(func(i): return is_instance_valid(i))
 	_update_camera(dt)
 
@@ -423,7 +431,7 @@ func _build_obstacles() -> void:
 
 func _hover_phase(dt: float) -> void:
 	hover_t += dt
-	cam_x += 9.0 * dt
+	cam_x += scroll * dt
 	var groups: Array = cfg.hover_waves
 	if group < groups.size() and hover_t >= float(groups[group][0]):
 		for k in groups[group][1]:
@@ -435,6 +443,17 @@ func _hover_phase(dt: float) -> void:
 		_start_gunship()
 
 
+## Дорога для полёта собрана из кусков: те, что остались позади, переносятся вперёд.
+func _recycle_highway() -> void:
+	if highway.is_empty():
+		return
+	var span := float(highway.size()) * Stage.HIGHWAY_SEG
+	for seg in highway:
+		var n := seg as Node3D
+		if n.position.x < cam_x - 30.0:
+			n.position.x += span
+
+
 func _hover_obstacles_tick(_dt: float) -> void:
 	obstacles = obstacles.filter(func(o): return is_instance_valid(o.node))
 	for ob in obstacles:
@@ -443,7 +462,7 @@ func _hover_obstacles_tick(_dt: float) -> void:
 			node.queue_free()
 			continue
 		for h in heroes:
-			if h.out or not h.riding or (ob.hit as Dictionary).has(h):
+			if h.out or h.merged or not h.riding or (ob.hit as Dictionary).has(h):
 				continue
 			var p: Vector3 = h.global_position
 			var hit := false
@@ -610,7 +629,7 @@ func try_combine(h: Hero) -> void:
 	if heroes.size() < 2:
 		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "НУЖНЫ ДВА ИГРОКА", Color("9aa6bd"), 48, 0.8)
 		return
-	if giant or phase in ["hover", "over", "win"] or (level_id == 2 and phase == "boss"):
+	if giant or phase in ["over", "win", "elevator"]:
 		return
 	if combine_meter < 100.0:
 		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "СОЕДИНЕНИЕ ЗАРЯЖАЕТСЯ", Color("9aa6bd"), 44, 0.8)

@@ -34,6 +34,8 @@ var car_rammed := {}
 var robot: Node3D
 var car_root: Node3D
 var car_wheels: Array = []
+var car_rotors: Array = []
+var back_rotor: Node3D      # винт на спине у вертолёта-робота
 var bike: Node3D
 var bike_flames: Array = []
 var staff: Node3D
@@ -72,6 +74,8 @@ func _ready() -> void:
 	model.add_child(car_root)
 	var c := Models.build_car(car_root, data)
 	car_wheels = c.wheels
+	car_rotors = c.rotors
+	back_rotor = (parts.chest as Node3D).get_node_or_null("rotor")
 	car_root.visible = false
 	bike = Node3D.new()
 	add_child(bike)
@@ -324,6 +328,12 @@ func _car_tick(dt: float) -> void:
 	vel = vel.move_toward(dir.normalized() * CAR_SPEED, 40 * dt)
 	for w in car_wheels:
 		(w.get_node("spin") as Node3D).rotate_x(vel.length() * dt * 3.0)
+	for i in car_rotors.size():
+		var r: Node3D = car_rotors[i]
+		if i == 0:
+			r.rotate_y(dt * 30.0)
+		else:
+			r.rotate_x(dt * 40.0)
 	_engine_t -= dt
 	if _engine_t <= 0.0:
 		_engine_t = 0.35
@@ -388,6 +398,10 @@ func pose_name() -> String:
 					return "tornado" if state_t > 0.3 else "crouch"
 				"Pi":
 					return "blow"
+				"W":
+					return "cheer" if state_t > 0.2 else "crouch"
+				"H":
+					return "jump" if state_t < 1.5 else "fall"
 				_:
 					if state_t < 0.3:
 						return "crouch"
@@ -425,6 +439,15 @@ func _try_super() -> void:
 	set_state(S.SUPER)
 	Sfx.play("super", 0.0)
 	level.super_flash(self, String(data.super_name))
+	# По летающему боссу суперудар попадает всегда (иначе до тарелки не достать).
+	var gs: Node = level.boss if is_instance_valid(level.boss) else null
+	if gs and gs.has_method("hit_by_bomb"):
+		var dmg := 35.0 * power()
+		get_tree().create_timer(0.7).timeout.connect(func():
+			if is_instance_valid(gs) and not gs.is_dead():
+				Fx.explosion(level, gs.chest(), 2.2)
+				Sfx.play("boom")
+				gs.hit_by_bomb(dmg))
 	Fx.particles(level, global_position + Vector3(0, 1.2, 0), data.primary.lerp(Color.WHITE, 0.3), 30, 7.0, 0.6, 0.1, 0.0)
 
 
@@ -459,6 +482,10 @@ func _super_tick(dt: float) -> void:
 			_super_z(dt)
 		"Pi":
 			_super_pi(dt)
+		"W":
+			_super_w(dt)
+		"H":
+			_super_h(dt)
 		_:
 			_super_y(dt)
 
@@ -680,6 +707,71 @@ func _super_pi(_dt: float) -> void:
 		_end_super()
 
 
+## W: «Молния-разряд» — с неба бьют молнии по злодеям рядом.
+func _super_w(_dt: float) -> void:
+	var t := state_t
+	vel = Vector3.ZERO
+	if t > 0.2 and int(t * 20) % 2 == 0:
+		Fx.spark(level, chest() + Vector3(randf_range(-0.6, 0.6), randf_range(0.4, 1.2), 0.2), Color("7af0ff"), 0.5)
+	for k in 3:
+		var at := 0.45 + k * 0.3
+		if t >= at and t - _dt < at:
+			Sfx.play("energy", 0.2)
+			Sfx.play("boom", 0.2, -6.0)
+			level.shake(0.25)
+			var n := 0
+			for e in level.enemies_in_radius(global_position, 8.0):
+				if n >= 6:
+					break
+				n += 1
+				var b := Fx.beam(level, Color("7af0ff"))
+				Fx.place_beam(b, e.chest() + Vector3(randf_range(-0.4, 0.4), 7.0, 0), e.chest())
+				get_tree().create_timer(0.15).timeout.connect(b.queue_free)
+				Fx.burst(level, e.chest(), Color("7af0ff"), 1.4, 0.25)
+				var dmg := 22.0 * power() if not e.is_boss() else 28.0
+				e.take_hit(self, dmg, Vector3(sign(e.global_position.x - global_position.x + 0.01) * 3.0, 6.0, 0), k == 2, 0.6)
+			if k == 2 and n > 0:
+				Fx.text(level, global_position + Vector3(0, 3.0, 0), "РАЗРЯД!", Color("7af0ff"), 96)
+	if t > 1.5:
+		_end_super()
+
+
+## H: «Ракетный залп» — взлёт на винте и ракеты по всем злодеям на экране.
+func _super_h(dt: float) -> void:
+	var t := state_t
+	vel = Vector3(0, (2.4 - position.y) * 4.0 if t < 1.5 else -6.0, 0)
+	if back_rotor:
+		back_rotor.rotate_y(dt * 40.0)
+	if t > 0.5 and t < 1.4 and int(t * 10) != int((t - dt) * 10):
+		var targets: Array = level.enemies_in_radius(global_position, 16.0)
+		if not targets.is_empty():
+			var e: Fighter = targets[randi() % targets.size()]
+			_fire_rocket(e)
+	if (t > 1.5 and on_ground()) or t > 2.4:
+		_end_super()
+
+
+func _fire_rocket(e: Fighter) -> void:
+	var r := Node3D.new()
+	level.add_child(r)
+	r.global_position = chest() + Vector3(facing * 0.4, 0.4, 0)
+	Models.cap(r, 0.07, 0.4, Vector3.ZERO, Models.paint(data.secondary), Vector3(0, 0, PI / 2))
+	Models.sph(r, 0.08, Vector3(-0.22, 0, 0), Models.glow(Color("ffb03a"), 4.0), Vector3(1.6, 1, 1))
+	Sfx.play("whoosh", 0.2, -4.0)
+	var goal := e.chest()
+	r.look_at_from_position(r.global_position, goal, Vector3.UP)
+	r.rotate_object_local(Vector3.UP, PI / 2)
+	var tw := r.create_tween()
+	tw.tween_property(r, "global_position", goal, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		Fx.explosion(level, goal, 1.4)
+		Sfx.play("boom", 0.2, -3.0)
+		if is_instance_valid(e) and not e.is_dead():
+			var dmg := 26.0 * power() if not e.is_boss() else 22.0
+			e.take_hit(self, dmg, Vector3(sign(e.global_position.x - global_position.x + 0.01) * 6.0, 7.0, 0), true)
+		r.queue_free())
+
+
 # ------------------------------------------------------------------ ХОВЕРБАЙК
 
 func mount_bike() -> void:
@@ -700,7 +792,9 @@ func dismount_bike() -> void:
 func _ride_tick(dt: float) -> void:
 	var mv := _mv()
 	var sp := 8.0
-	vel.x = move_toward(vel.x, mv.x * sp, 40 * dt)
+	# Камера летит сама: добавляем её скорость, чтобы стик двигал по всему экрану.
+	var sc: float = level.scroll if level else 0.0
+	vel.x = move_toward(vel.x, sc + mv.x * sp, 60 * dt)
 	vel.z = move_toward(vel.z, mv.y * sp * 0.8, 40 * dt)
 	if state in [S.IDLE, S.WALK]:
 		if absf(mv.x) > 0.2:
@@ -717,12 +811,19 @@ func _ride_tick(dt: float) -> void:
 		elif state != S.WALK and mv.length() > 0.2:
 			set_state(S.WALK)
 	elif state == S.JUMP:
+		if absf(mv.x) > 0.2 and not air_attacked:
+			facing = 1 if mv.x > 0 else -1
 		if _just("attack") and not air_attacked:
 			air_attacked = true
 			hit_done = false
+			Sfx.play("kick")
+			Fx.swoosh(level, chest() + Vector3(facing * 0.6, -0.2, 0.2), facing, data.secondary, 1.0)
 		if air_attacked and not hit_done:
-			if _hit_front(1.7, 12.0, Vector3(facing * 9.0, 6.0, 0), true) > 0:
+			if _hit_front(2.0, 12.0, Vector3(facing * 9.0, 6.0, 0), true) > 0:
 				hit_done = true
+		if _just("super"):
+			_try_super()
+			return
 		if on_ground() and state_t > 0.05:
 			air_attacked = false
 			set_state(S.IDLE)

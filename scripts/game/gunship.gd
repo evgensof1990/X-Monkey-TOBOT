@@ -54,11 +54,13 @@ func hit_by_bomb(d: float) -> void:
 		_die()
 
 
-func take_hit(_attacker: Node, d: float, knock: Vector3, _launch: bool, _stun: float = 0.3) -> bool:
+func take_hit(attacker: Node, d: float, knock: Vector3, _launch: bool, _stun: float = 0.3) -> bool:
 	if intro or is_dead() or invuln > 0.0:
 		return false
 	# Обычными ударами тарелку можно бить, только когда она низко.
-	if position.y > 2.8 and knock.length() < 14.0:
+	# Удар в прыжке и удары большого тобота достают её всегда.
+	var reach_air := attacker is Node3D and ((attacker as Node3D).global_position.y > 0.5 or attacker is GiantTobot)
+	if position.y > 2.8 and knock.length() < 14.0 and not reach_air:
 		return false
 	hp -= d
 	flash_t = 0.1
@@ -164,15 +166,15 @@ func _special(dt: float) -> void:
 				_finish_special()
 		"swoop":
 			# Снижается — теперь его можно бить!
-			hover_y = 1.6 if t > 0.6 and t < 3.4 else base_y
+			hover_y = 1.3 if t > 0.6 and t < 3.8 else base_y
 			if t > 0.6 and t < 0.7:
 				Fx.text(level, global_position + Vector3(0, 1.0, 0), "БЕЙ ЕГО!", Color("7dff6a"), 90, 1.0)
 			var h: Fighter = level.nearest_hero(self)
 			if h:
-				vel.x = (h.global_position.x + 2.5 * sign(position.x - h.global_position.x + 0.01) - position.x) * 1.2
+				vel.x = (h.global_position.x + 1.5 * sign(position.x - h.global_position.x + 0.01) - position.x) * 1.2 + level.scroll
 				vel.z = (h.global_position.z - position.z) * 1.0
 			vel.y = (hover_y - position.y) * 3.0
-			if t > 3.8:
+			if t > 4.2:
 				_finish_special()
 		"summon":
 			if t > 0.5 and not _hit_done:

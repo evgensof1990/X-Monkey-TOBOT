@@ -70,3 +70,51 @@ static func _q(a: int, u: int, v: int, av: float, uv: float, vv: float) -> Vecto
 	q[u] = uv
 	q[v] = vv
 	return q
+
+
+## Угловатая броня: «призма» с разным низом и верхом.
+## b — размер низа (x, z), t — размер верха (x, z), h — высота,
+## shift — сдвиг верха (x, z). Грани плоские, как у металлических пластин.
+static func hull(b: Vector2, t: Vector2, h: float, shift: Vector2 = Vector2.ZERO) -> ArrayMesh:
+	var key := "hull|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f" % [b.x, b.y, t.x, t.y, h, shift.x, shift.y]
+	if _cache.has(key):
+		return _cache[key]
+	var y0 := -h * 0.5
+	var y1 := h * 0.5
+	var c := [
+		Vector3(-b.x / 2, y0, -b.y / 2), Vector3(b.x / 2, y0, -b.y / 2),
+		Vector3(b.x / 2, y0, b.y / 2), Vector3(-b.x / 2, y0, b.y / 2),
+		Vector3(shift.x - t.x / 2, y1, shift.y - t.y / 2), Vector3(shift.x + t.x / 2, y1, shift.y - t.y / 2),
+		Vector3(shift.x + t.x / 2, y1, shift.y + t.y / 2), Vector3(shift.x - t.x / 2, y1, shift.y + t.y / 2),
+	]
+	var center := Vector3.ZERO
+	for v in c:
+		center += v
+	center /= 8.0
+	var faces := [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f in faces:
+		var q: Array = [c[f[0]], c[f[1]], c[f[2]], c[f[3]]]
+		var mid: Vector3 = (q[0] + q[1] + q[2] + q[3]) / 4.0
+		var n: Vector3 = (q[1] - q[0]).cross(q[3] - q[0])
+		if n.length() < 0.000001:
+			n = (q[2] - q[1]).cross(q[0] - q[1])
+		n = n.normalized()
+		if n.dot(mid - center) < 0.0:
+			n = -n
+		for tri in [[0, 1, 2], [0, 2, 3]]:
+			var A: Vector3 = q[tri[0]]
+			var B: Vector3 = q[tri[1]]
+			var C: Vector3 = q[tri[2]]
+			if (B - A).cross(C - A).dot(n) > 0.0:
+				var tmp := B
+				B = C
+				C = tmp
+			for v in [A, B, C]:
+				st.set_normal(n)
+				st.set_uv(Vector2(v.x + v.z, v.y))
+				st.add_vertex(v)
+	var m := st.commit()
+	_cache[key] = m
+	return m

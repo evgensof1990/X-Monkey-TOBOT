@@ -25,7 +25,7 @@ func _ready() -> void:
 	for i in Heroes.ORDER.size():
 		var root := Node3D.new()
 		add_child(root)
-		root.position = Vector3(-6.0 + i * 2.4, 0, 0)
+		root.position = Vector3(-6.65 + i * 1.9, 0, 0)
 		var d := Heroes.data(Heroes.ORDER[i])
 		var robot := Node3D.new()
 		root.add_child(robot)
@@ -36,11 +36,11 @@ func _ready() -> void:
 		Models.build_car(car_root, d)
 		car_root.visible = false
 		car_root.rotation.y = 0.6
-		var pad := Models.cyl(root, 0.95, 0.12, Vector3(0, 0.06, 0), Models.mat(Color("4b5368"), 0.7, 0.3))
+		var pad := Models.cyl(root, 0.85, 0.12, Vector3(0, 0.06, 0), Models.mat(Color("4b5368"), 0.7, 0.3))
 		pad.name = "pad"
 		var nl := Label3D.new()
 		nl.text = String(d.name)
-		nl.font_size = 64
+		nl.font_size = 52
 		nl.pixel_size = 0.006
 		nl.outline_size = 14
 		nl.modulate = d.primary.lightened(0.25)
@@ -52,8 +52,8 @@ func _ready() -> void:
 	for p in 2:
 		var r := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 1.0 + p * 0.2
-		tm.outer_radius = 1.14 + p * 0.2
+		tm.inner_radius = 0.86 + p * 0.12
+		tm.outer_radius = 0.96 + p * 0.12
 		r.mesh = tm
 		r.material_override = Models.glow(Color("ff4a5a") if p == 0 else Color("4aa8ff"), 3.0)
 		r.scale = Vector3(1, 0.3, 1)

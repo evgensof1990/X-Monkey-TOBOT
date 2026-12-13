@@ -12,6 +12,7 @@ var combo_queued := false
 var hit_done := false
 var mega := 100.0
 var _hits := {}
+var board: Node3D       # большая летающая платформа (на уровне полёта)
 
 
 func setup(a: Hero, b: Hero) -> void:
@@ -41,6 +42,12 @@ func _ready() -> void:
 	ring.scale = Vector3(1, 0.2, 1)
 	ring.position.y = 0.03
 	add_child(ring)
+	board = Node3D.new()
+	add_child(board)
+	Models.build_hoverbike(board, Color("ffe14a"))
+	board.scale = Vector3(2.4, 1.6, 2.0)
+	board.rotation.y = PI / 2
+	board.visible = false
 	collect_meshes()
 	shadow.scale = Vector3.ONE * 2.0
 
@@ -66,14 +73,16 @@ func _tick(dt: float) -> void:
 	if time_left <= 0.0:
 		level.split_giant()
 		return
-	if Pads.just(driver.device, "combine") or Pads.just(puncher.device, "combine"):
-		level.split_giant()
-		return
 	mega = minf(100.0, mega + dt * 4.0)
 	var mv := Pads.get_move(driver.device)
+	var sc: float = level.scroll
+	board.visible = sc > 0.0 or level.phase in ["hover", "boss"] and level.level_id == 2
+	if board.visible:
+		board.position.y = 0.35 + sin(anim_t * 4.0) * 0.06
+		model.position.y = board.position.y + 0.25
 	match state:
 		S.IDLE, S.WALK, S.JUMP:
-			vel.x = mv.x * 5.0
+			vel.x = sc + mv.x * (5.0 if sc == 0.0 else 8.0)
 			vel.z = mv.y * 3.8
 			if absf(mv.x) > 0.15:
 				facing = 1 if mv.x > 0 else -1
@@ -97,7 +106,7 @@ func _tick(dt: float) -> void:
 				Sfx.play("super", 0.0)
 				level.super_flash_text("БОЛЬШОЙ ТОБОТ: МЕГА-УДАР!", Color("ffe14a"))
 		S.ATTACK:
-			vel.x = move_toward(vel.x, 0, 20 * dt)
+			vel.x = move_toward(vel.x, sc, 20 * dt)
 			vel.z = mv.y * 2.0
 			if Pads.just(puncher.device, "attack"):
 				combo_queued = true
@@ -117,7 +126,7 @@ func _tick(dt: float) -> void:
 				else:
 					set_state(S.IDLE)
 		S.SUPER:
-			vel = Vector3.ZERO
+			vel = Vector3(sc, 0, 0)
 			if state_t < 0.7:
 				if int(state_t * 30) % 2 == 0:
 					Fx.particles(level, chest() + Vector3(facing * 1.0, 0, 0), Color("ffe14a"), 3, 3.0, 0.3, 0.1, 0.0)
@@ -145,7 +154,7 @@ func _start_attack(step: int) -> void:
 	combo = step
 	combo_queued = false
 	hit_done = false
-	vel = Vector3(facing * 2.0, 0, 0)
+	vel = Vector3(level.scroll + facing * 2.0, 0, 0)
 	set_state(S.ATTACK)
 
 
@@ -155,7 +164,7 @@ func _hit(reach: float, dmg: float, knock: Vector3, launch: bool) -> int:
 		if not is_instance_valid(e):
 			continue
 		var d: Vector3 = e.global_position - global_position
-		if d.x * facing > -0.5 and d.x * facing < reach + 0.3 * e.size and absf(d.z) < 1.4 and absf(d.y) < 3.5:
+		if d.x * facing > -0.5 and d.x * facing < reach + 0.3 * e.size and absf(d.z) < 1.6 and absf(d.y) < 5.5:
 			if e.take_hit(self, dmg, knock, launch, 0.45):
 				n += 1
 				Fx.spark(level, e.chest(), Color("ffe14a"), 1.4)

@@ -23,14 +23,14 @@ func _ready() -> void:
 		var d := Heroes.data(Heroes.ORDER[i])
 		var parts := Models.build_robot(r, d)
 		r.scale = Vector3.ONE * float(d.size)
-		r.position = Vector3(-5.5 + i * 2.2, 0, 0.5)
+		r.position = Vector3(-6.3 + i * 1.8, 0, 0.5)
 		robots.append({"node": r, "parts": parts})
 	# Пара злобных мартышек сбоку
 	for i in 2:
 		var m := Node3D.new()
 		add_child(m)
 		var mp := Models.build_monkey(m, "small")
-		m.position = Vector3(7.6 + i * 1.3, 0, -1.0 + i)
+		m.position = Vector3(8.1 + i * 1.3, 0, -1.0 + i)
 		m.rotation.y = -0.9
 		robots.append({"node": m, "parts": mp, "ape": true})
 

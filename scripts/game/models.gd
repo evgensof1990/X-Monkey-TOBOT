@@ -146,259 +146,462 @@ static func pivot(parent: Node3D, pos: Vector3, pname: String = "") -> Node3D:
 	return n
 
 
-## Колесо: шина, диск, спицы.
-static func wheel(parent: Node3D, r: float, w: float, pos: Vector3, rim: Color) -> Node3D:
+## Угловатая бронепластина (см. Meshes.hull).
+static func plate(parent: Node3D, b: Vector2, t: Vector2, h: float, pos: Vector3, m: Material, rot: Vector3 = Vector3.ZERO, shift: Vector2 = Vector2.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Meshes.hull(b, t, h, shift)
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+## Колесо: шина с боковиной, диск с пятью спицами, ступица.
+static func wheel(parent: Node3D, r: float, w: float, pos: Vector3, rim: Color, tire: Color = Color("17181c")) -> Node3D:
 	var p := pivot(parent, pos)
 	var spin := pivot(p, Vector3.ZERO, "spin")
-	cyl(spin, r, w, Vector3.ZERO, mat(Color("1b1d22"), 0.0, 0.85), Vector3(0, 0, PI / 2))
-	cyl(spin, r * 0.62, w + 0.02, Vector3.ZERO, mat(rim, 0.75, 0.25), Vector3(0, 0, PI / 2))
-	for i in 3:
-		box(spin, Vector3(w + 0.04, r * 1.1, r * 0.16), Vector3.ZERO, mat(Color("2a2d33"), 0.6, 0.4), Vector3(i * PI / 3.0, 0, 0), r * 0.05)
-	cyl(spin, r * 0.2, w + 0.06, Vector3.ZERO, mat(Color("d8dce4"), 0.9, 0.2), Vector3(0, 0, PI / 2))
+	var rz := Vector3(0, 0, PI / 2)
+	cyl(spin, r, w, Vector3.ZERO, mat(tire, 0.0, 0.9), rz)
+	cyl(spin, r * 0.9, w + 0.012, Vector3.ZERO, mat(tire.lightened(0.08), 0.0, 0.8), rz)
+	cyl(spin, r * 0.66, w + 0.02, Vector3.ZERO, mat(rim.darkened(0.45), 0.7, 0.35), rz)
+	var mr := mat(rim, 0.85, 0.2)
+	for i in 5:
+		box(spin, Vector3(w + 0.03, r * 1.22, r * 0.13), Vector3.ZERO, mr, Vector3(i * TAU / 5.0, 0, 0), 0.01)
+	torus(spin, r * 0.6, r * 0.68, Vector3.ZERO, mr, rz)
+	cyl(spin, r * 0.17, w + 0.05, Vector3.ZERO, mat(Color("cfd4dc"), 0.9, 0.2), rz)
 	return p
 
 
 # ---------------------------------------------------------------- РОБОТЫ
 
-## Строит робота-героя. Возвращает словарь частей тела для анимации.
+## Как выглядит каждый робот: цвета деталей и «машинные» детали на спине.
+const STYLE := {
+	"T": {"cw": 1.14, "legs": "p", "fore": "p", "helm": "d", "back": "tractor", "crest": "horns", "front": "tractor"},
+	"X": {"cw": 1.05, "legs": "p", "fore": "s", "helm": "p", "back": "doors", "crest": "fin", "front": "suv"},
+	"D": {"cw": 0.96, "legs": "p", "fore": "p", "helm": "p", "back": "hatch", "crest": "ears", "front": "hatch"},
+	"Y": {"cw": 1.0, "legs": "p", "fore": "p", "helm": "s", "back": "spoiler", "crest": "blades", "front": "sport"},
+	"Z": {"cw": 1.12, "legs": "p", "fore": "p", "helm": "d", "back": "doors", "crest": "visor", "front": "van"},
+	"Pi": {"cw": 0.98, "legs": "a", "fore": "p", "helm": "p", "back": "scissor", "crest": "fin", "front": "lambo"},
+	"W": {"cw": 1.06, "legs": "a", "fore": "s", "helm": "s", "back": "doors", "crest": "blades", "front": "cross"},
+	"H": {"cw": 1.1, "legs": "p", "fore": "p", "helm": "a", "back": "rotor", "crest": "fin", "front": "heli"},
+}
+
+
+## Строит робота-героя в «боевом» стиле: угловатая броня, машина на груди,
+## колёса на плечах и голенях, детали машины на спине. Возвращает части тела для анимации.
 static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
+	var id: String = d.id
+	var sty: Dictionary = STYLE.get(id, STYLE["X"])
 	var P: Color = d.primary
 	var S: Color = d.secondary
-	var D: Color = d.dark
+	var A: Color = d.get("accent", S)
 	var mp := paint(P)
 	var ms := paint(S)
-	var md := mat(D, 0.55, 0.4)
-	var mj := mat(Color("30343c"), 0.8, 0.3)
-	var mc := mat(Color("e4e8f0"), 0.95, 0.15)
-	var mg := mat(Color(d.glass.r * 0.55, d.glass.g * 0.7, d.glass.b * 0.95), 0.2, 0.05)
-	var me := glow(d.eye, 3.5)
-	var ml := glow(Color("fff6c8"), 3.0)
-	var id: String = d.id
+	var ma := paint(A)
+	var mframe := mat(Color("3a3f48"), 0.75, 0.35)
+	var mj := mat(Color("23262c"), 0.8, 0.3)
+	var mc := mat(Color("dfe3ea"), 0.95, 0.12)
+	var mg := mat(Color(d.glass.r * 0.1, d.glass.g * 0.13, d.glass.b * 0.2), 0.7, 0.03)
+	var me := glow(d.eye, 4.0)
+	var ml := glow(Color("fff6d8"), 3.5)
+	var mr := glow(Color("ff3a3a"), 2.5)
+	var cw: float = sty.cw
+	var pick := func(k: String) -> Material:
+		return mp if k == "p" else (ms if k == "s" else (ma if k == "a" else mframe))
+	var m_legs: Material = pick.call(sty.legs)
+	var m_fore: Material = pick.call(sty.fore)
+	var rim: Color = d.get("rim", Color("c9ced6"))
 
 	var body := pivot(root, Vector3.ZERO, "body")
 	var parts := {"body": body}
 
+	# --- Таз
 	var hips := pivot(body, Vector3(0, 1.0, 0), "hips")
 	parts.hips = hips
-	box(hips, Vector3(0.64, 0.28, 0.42), Vector3(0, 0.02, 0), md)
-	box(hips, Vector3(0.5, 0.05, 0.44), Vector3(0, 0.1, 0), me)
+	plate(hips, Vector2(0.46, 0.34), Vector2(0.66, 0.4), 0.26, Vector3(0, 0.02, 0), mframe)
+	plate(hips, Vector2(0.16, 0.06), Vector2(0.34, 0.08), 0.24, Vector3(0, -0.02, 0.2), m_legs, Vector3(-0.15, 0, 0))
+	box(hips, Vector3(0.7, 0.06, 0.44), Vector3(0, 0.13, 0), mj, Vector3.ZERO, 0.02)
+	box(hips, Vector3(0.12, 0.04, 0.02), Vector3(0, 0.13, 0.225), me)
 
+	# --- Ноги
 	for side in [-1, 1]:
-		var leg := pivot(hips, Vector3(0.21 * side, -0.06, 0))
-		box(leg, Vector3(0.25, 0.44, 0.28), Vector3(0, -0.22, 0), md)
-		sph(leg, 0.15, Vector3(0, -0.45, 0.02), mj)
+		var leg := pivot(hips, Vector3(0.22 * side, -0.06, 0))
+		box(leg, Vector3(0.2, 0.42, 0.24), Vector3(0, -0.22, 0), mframe, Vector3.ZERO, 0.03)
+		cyl(leg, 0.035, 0.36, Vector3(0.12 * side, -0.22, -0.04), mc)
+		plate(leg, Vector2(0.24, 0.05), Vector2(0.28, 0.07), 0.3, Vector3(0.02 * side, -0.16, 0.13), m_legs, Vector3(-0.08, 0, 0))
+		sph(leg, 0.13, Vector3(0, -0.45, 0.0), mj)
 		var shin := pivot(leg, Vector3(0, -0.46, 0))
-		box(shin, Vector3(0.34, 0.5, 0.4), Vector3(0, -0.21, 0.01), mp if id in ["T", "Z"] else ms)
-		box(shin, Vector3(0.24, 0.16, 0.06), Vector3(0, -0.06, 0.21), mp if not id in ["T", "Z"] else ms)
-		box(shin, Vector3(0.12, 0.05, 0.04), Vector3(0, -0.24, 0.215), ml)
-		wheel(shin, 0.17, 0.1, Vector3(0.21 * side, -0.2, -0.05), S if id != "Y" else Color("dfe7f2"))
-		var foot := pivot(shin, Vector3(0, -0.45, 0.04))
-		box(foot, Vector3(0.38, 0.14, 0.56), Vector3(0, -0.02, 0.04), md)
-		box(foot, Vector3(0.34, 0.08, 0.14), Vector3(0, 0.03, 0.28), mp)
+		# мощная голень, шире книзу
+		plate(shin, Vector2(0.44, 0.46), Vector2(0.32, 0.36), 0.56, Vector3(0, -0.24, 0.01), m_legs)
+		plate(shin, Vector2(0.22, 0.1), Vector2(0.3, 0.12), 0.2, Vector3(0, 0.02, 0.17), m_legs, Vector3(0.25, 0, 0))
+		for i in 3:
+			box(shin, Vector3(0.2, 0.025, 0.02), Vector3(0, -0.2 - i * 0.06, 0.235), mj, Vector3(0.18, 0, 0), 0.005)
+		box(shin, Vector3(0.1, 0.05, 0.03), Vector3(0.1 * side, -0.38, 0.24), ml)
+		if sty.back == "rotor":
+			cyl(shin, 0.035, 0.7, Vector3(0.25 * side, -0.32, 0.0), mat(Color("c8ccd4"), 0.6, 0.3), Vector3(PI / 2, 0, 0))
+		else:
+			wheel(shin, 0.17, 0.11, Vector3(0.23 * side, -0.26, -0.1), rim)
+		var foot := pivot(shin, Vector3(0, -0.47, 0.03))
+		plate(foot, Vector2(0.42, 0.62), Vector2(0.32, 0.38), 0.16, Vector3(0, -0.01, 0.06), mframe, Vector3.ZERO, Vector2(0, -0.06))
+		plate(foot, Vector2(0.36, 0.16), Vector2(0.3, 0.1), 0.1, Vector3(0, 0.03, 0.3), m_legs)
 		parts["leg_l" if side < 0 else "leg_r"] = leg
 		parts["shin_l" if side < 0 else "shin_r"] = shin
 
+	# --- Корпус
 	var torso := pivot(hips, Vector3(0, 0.14, 0), "torso")
 	parts.torso = torso
-	box(torso, Vector3(0.48, 0.24, 0.34), Vector3(0, 0.08, 0), mj)
-	var chest := pivot(torso, Vector3(0, 0.42, 0), "chest")
-	var cw := 1.0 if id != "Z" else 1.1
-	box(chest, Vector3(cw, 0.62, 0.58), Vector3.ZERO, mp, Vector3.ZERO, 0.1)
-	# Передок машины на груди: стекло, решётка, фары
-	box(chest, Vector3(0.7, 0.24, 0.06), Vector3(0, 0.12, 0.29), mg, Vector3(-0.15, 0, 0), 0.03)
-	box(chest, Vector3(0.5, 0.14, 0.05), Vector3(0, -0.15, 0.3), mj, Vector3.ZERO, 0.02)
-	for i in 4:
-		box(chest, Vector3(0.44, 0.015, 0.02), Vector3(0, -0.2 + i * 0.035, 0.33), mc, Vector3.ZERO, 0.005)
-	box(chest, Vector3(0.18, 0.08, 0.04), Vector3(-0.34, -0.13, 0.3), ml)
-	box(chest, Vector3(0.18, 0.08, 0.04), Vector3(0.34, -0.13, 0.3), ml)
-	box(chest, Vector3(cw - 0.06, 0.1, 0.62), Vector3(0, -0.29, 0), ms)
+	box(torso, Vector3(0.44, 0.26, 0.3), Vector3(0, 0.1, 0), mframe, Vector3.ZERO, 0.03)
+	for i in 3:
+		box(torso, Vector3(0.36, 0.035, 0.05), Vector3(0, 0.02 + i * 0.07, 0.15), mj, Vector3.ZERO, 0.01)
+	var chest := pivot(torso, Vector3(0, 0.44, 0), "chest")
+	parts.chest = chest
+	# грудь-«капот»: шире вверху, как у героя-трансформера
+	plate(chest, Vector2(0.72 * cw, 0.46), Vector2(1.08 * cw, 0.6), 0.64, Vector3.ZERO, mp)
+	plate(chest, Vector2(0.78 * cw, 0.5), Vector2(0.86 * cw, 0.52), 0.12, Vector3(0, -0.3, 0), mframe)
+	_robot_front(chest, String(sty.front), cw, mp, ms, ma, mg, mframe, mj, mc, ml, me)
+	_robot_back(chest, String(sty.back), cw, mp, ms, ma, mg, mframe, mj, mc, mr, rim)
 	var emb := Label3D.new()
 	emb.text = id
-	emb.font_size = 56
+	emb.font_size = 40
 	emb.pixel_size = 0.0035
 	emb.modulate = d.eye
 	emb.outline_size = 8
 	emb.outline_modulate = Color("101018")
-	emb.position = Vector3(0, -0.02, 0.33)
+	emb.position = Vector3(0, -0.12, 0.33)
 	emb.shaded = false
 	chest.add_child(emb)
-	parts.chest = chest
 
-	match id:
-		"T":
-			wheel(chest, 0.36, 0.22, Vector3(-0.46, 0.34, -0.36), S)
-			wheel(chest, 0.36, 0.22, Vector3(0.46, 0.34, -0.36), S)
-			cyl(chest, 0.05, 0.55, Vector3(0.28, 0.6, -0.18), mc)
-			cyl(chest, 0.07, 0.06, Vector3(0.28, 0.88, -0.18), mj)
-			box(chest, Vector3(1.04, 0.1, 0.64), Vector3(0, 0.34, 0), ms)
-		"X":
-			box(chest, Vector3(0.1, 0.5, 0.36), Vector3(-0.5, 0.36, -0.3), ms, Vector3(0, 0, 0.45))
-			box(chest, Vector3(0.1, 0.5, 0.36), Vector3(0.5, 0.36, -0.3), ms, Vector3(0, 0, -0.45))
-			box(chest, Vector3(0.8, 0.12, 0.3), Vector3(0, 0.36, -0.18), mp)
-		"D":
-			box(chest, Vector3(0.74, 0.42, 0.12), Vector3(0, 0.12, -0.36), mp, Vector3(-0.35, 0, 0))
-			sph(chest, 0.08, Vector3(0, 0.38, -0.3), me)
-		"Y":
-			box(chest, Vector3(1.2, 0.06, 0.26), Vector3(0, 0.62, -0.34), ms)
-			box(chest, Vector3(0.07, 0.28, 0.12), Vector3(-0.42, 0.48, -0.34), mj)
-			box(chest, Vector3(0.07, 0.28, 0.12), Vector3(0.42, 0.48, -0.34), mj)
-			box(chest, Vector3(0.3, 0.5, 0.08), Vector3(-0.5, 0.2, -0.3), mp, Vector3(0.2, 0.3, 0.4))
-			box(chest, Vector3(0.3, 0.5, 0.08), Vector3(0.5, 0.2, -0.3), mp, Vector3(0.2, -0.3, -0.4))
-		"Z":
-			# Минивэн: сдвижные двери-крылья и багажник на крыше
-			box(chest, Vector3(0.12, 0.62, 0.7), Vector3(-0.62, 0.06, -0.34), mp, Vector3(0, -0.35, 0))
-			box(chest, Vector3(0.12, 0.62, 0.7), Vector3(0.62, 0.06, -0.34), mp, Vector3(0, 0.35, 0))
-			box(chest, Vector3(0.08, 0.3, 0.4), Vector3(-0.68, 0.14, -0.38), mg, Vector3(0, -0.35, 0))
-			box(chest, Vector3(0.08, 0.3, 0.4), Vector3(0.68, 0.14, -0.38), mg, Vector3(0, 0.35, 0))
-			box(chest, Vector3(0.9, 0.05, 0.06), Vector3(0, 0.36, -0.12), mc)
-			box(chest, Vector3(0.9, 0.05, 0.06), Vector3(0, 0.36, 0.12), mc)
-		"Pi":
-			sph(chest, 0.26, Vector3(-0.34, 0.2, -0.32), mp, Vector3(1, 1, 0.5))
-			sph(chest, 0.26, Vector3(0.34, 0.2, -0.32), mp, Vector3(1, 1, 0.5))
-			torus(chest, 0.2, 0.26, Vector3(0, 0.1, -0.36), me, Vector3(PI / 2, 0, 0))
-
-	var head := pivot(torso, Vector3(0, 0.82, 0.02), "head")
+	# --- Голова
+	var head := pivot(torso, Vector3(0, 0.86, 0.02), "head")
 	parts.head = head
-	cyl(head, 0.09, 0.16, Vector3(0, 0.02, 0), mj)
-	var helm := D if not id in ["Y", "Pi"] else Color("eef2f8")
-	box(head, Vector3(0.4, 0.38, 0.38), Vector3(0, 0.22, 0), paint(helm), Vector3.ZERO, 0.08)
-	box(head, Vector3(0.3, 0.2, 0.05), Vector3(0, 0.15, 0.19), mat(Color("cfd6e2"), 0.6, 0.3), Vector3.ZERO, 0.03)
-	box(head, Vector3(0.32, 0.08, 0.05), Vector3(0, 0.25, 0.205), me, Vector3.ZERO, 0.02)
-	box(head, Vector3(0.12, 0.03, 0.04), Vector3(0, 0.1, 0.22), mj)
-	match id:
-		"T":
-			box(head, Vector3(0.46, 0.12, 0.44), Vector3(0, 0.42, 0), mp)
-			cyl(head, 0.025, 0.32, Vector3(0.14, 0.6, -0.05), mc)
-			sph(head, 0.04, Vector3(0.14, 0.77, -0.05), me)
-		"X":
-			box(head, Vector3(0.08, 0.36, 0.3), Vector3(0, 0.46, -0.02), mp, Vector3(-0.35, 0, 0))
-			box(head, Vector3(0.07, 0.24, 0.18), Vector3(-0.22, 0.36, 0), ms, Vector3(0, 0, 0.55))
-			box(head, Vector3(0.07, 0.24, 0.18), Vector3(0.22, 0.36, 0), ms, Vector3(0, 0, -0.55))
-		"D":
-			sph(head, 0.1, Vector3(-0.23, 0.34, 0), mp)
-			sph(head, 0.1, Vector3(0.23, 0.34, 0), mp)
-			box(head, Vector3(0.42, 0.08, 0.4), Vector3(0, 0.42, 0), mp)
-		"Y":
-			box(head, Vector3(0.07, 0.3, 0.14), Vector3(-0.24, 0.38, 0), mp, Vector3(0, 0, 0.5))
-			box(head, Vector3(0.07, 0.3, 0.14), Vector3(0.24, 0.38, 0), mp, Vector3(0, 0, -0.5))
-			box(head, Vector3(0.18, 0.1, 0.1), Vector3(0, 0.44, 0.12), mp, Vector3(0.4, 0, 0))
-		"Z":
-			box(head, Vector3(0.46, 0.1, 0.46), Vector3(0, 0.44, 0), mp)
-			box(head, Vector3(0.36, 0.05, 0.05), Vector3(0, 0.5, 0.14), mc)
-			box(head, Vector3(0.36, 0.05, 0.05), Vector3(0, 0.5, -0.14), mc)
-		"Pi":
-			torus(head, 0.18, 0.22, Vector3(0, 0.46, 0), ms, Vector3(0, 0, 0))
-			cyl(head, 0.02, 0.24, Vector3(0, 0.56, 0), mc)
-			sph(head, 0.06, Vector3(0, 0.7, 0), me)
+	cyl(head, 0.08, 0.16, Vector3(0, 0.0, 0), mj)
+	var helm_m: Material = pick.call(sty.helm)
+	plate(head, Vector2(0.3, 0.32), Vector2(0.36, 0.34), 0.26, Vector3(0, 0.2, -0.01), helm_m)
+	plate(head, Vector2(0.38, 0.36), Vector2(0.3, 0.3), 0.08, Vector3(0, 0.37, -0.02), helm_m)
+	# лицо: серебряная маска, светящиеся глаза-визор
+	plate(head, Vector2(0.16, 0.06), Vector2(0.24, 0.07), 0.14, Vector3(0, 0.12, 0.16), mc)
+	box(head, Vector3(0.24, 0.055, 0.04), Vector3(0, 0.235, 0.17), me, Vector3.ZERO, 0.01)
+	box(head, Vector3(0.05, 0.16, 0.12), Vector3(-0.17, 0.16, 0.1), helm_m, Vector3(0, 0.3, 0), 0.01)
+	box(head, Vector3(0.05, 0.16, 0.12), Vector3(0.17, 0.16, 0.1), helm_m, Vector3(0, -0.3, 0), 0.01)
+	match String(sty.crest):
+		"horns":
+			for s in [-1, 1]:
+				plate(head, Vector2(0.06, 0.08), Vector2(0.02, 0.03), 0.22, Vector3(0.16 * s, 0.46, 0), ms, Vector3(0, 0, -0.35 * s))
+			cyl(head, 0.02, 0.18, Vector3(0.1, 0.5, -0.1), mc)
+		"fin":
+			plate(head, Vector2(0.06, 0.3), Vector2(0.03, 0.14), 0.16, Vector3(0, 0.46, -0.02), pick.call("s" if sty.helm == "p" else "p"), Vector3.ZERO, Vector2(0, 0.06))
+			for s in [-1, 1]:
+				plate(head, Vector2(0.05, 0.12), Vector2(0.02, 0.06), 0.18, Vector3(0.19 * s, 0.36, 0), mc, Vector3(0, 0, -0.5 * s))
+		"ears":
+			for s in [-1, 1]:
+				cyl(head, 0.07, 0.06, Vector3(0.2 * s, 0.22, 0), me, Vector3(0, 0, PI / 2))
+			plate(head, Vector2(0.18, 0.2), Vector2(0.1, 0.1), 0.08, Vector3(0, 0.44, 0.02), ms)
+		"blades":
+			for s in [-1, 1]:
+				plate(head, Vector2(0.05, 0.14), Vector2(0.02, 0.05), 0.3, Vector3(0.2 * s, 0.42, -0.02), pick.call("p" if sty.helm != "p" else "s"), Vector3(0, 0, -0.45 * s))
+			plate(head, Vector2(0.12, 0.06), Vector2(0.04, 0.03), 0.14, Vector3(0, 0.36, 0.16), mc, Vector3(0.4, 0, 0))
+		"visor":
+			box(head, Vector3(0.4, 0.05, 0.4), Vector3(0, 0.42, 0.02), mp, Vector3.ZERO, 0.01)
+			plate(head, Vector2(0.1, 0.06), Vector2(0.04, 0.03), 0.16, Vector3(0, 0.5, 0.06), mc)
+			for s in [-1, 1]:
+				cyl(head, 0.015, 0.22, Vector3(0.16 * s, 0.54, -0.1), mc)
 
+	# --- Руки
 	for side in [-1, 1]:
-		var arm := pivot(torso, Vector3(0.62 * side * cw, 0.62, 0))
-		box(arm, Vector3(0.38, 0.28, 0.46), Vector3(0.05 * side, 0.06, 0), mp, Vector3(0, 0, -0.12 * side), 0.08)
-		if id in ["T", "X"]:
-			wheel(arm, 0.14, 0.08, Vector3(0.2 * side, 0.12, 0), S)
-		box(arm, Vector3(0.2, 0.4, 0.22), Vector3(0, -0.2, 0), md)
-		sph(arm, 0.12, Vector3(0, -0.4, 0), mj)
-		var fore := pivot(arm, Vector3(0, -0.42, 0))
-		box(fore, Vector3(0.28, 0.38, 0.3), Vector3(0, -0.16, 0), ms if not id in ["T", "Z"] else mp)
-		box(fore, Vector3(0.06, 0.2, 0.2), Vector3(0.14 * side, -0.16, 0), mj)
-		box(fore, Vector3(0.26, 0.24, 0.26), Vector3(0, -0.44, 0.01), md, Vector3.ZERO, 0.06)
-		box(fore, Vector3(0.27, 0.05, 0.1), Vector3(0, -0.36, 0.11), mc, Vector3.ZERO, 0.02)
-		var hand := pivot(fore, Vector3(0, -0.46, 0))
+		var arm := pivot(torso, Vector3(0.62 * side * cw, 0.66, 0))
+		# наплечник из крыла машины, в нём колесо
+		plate(arm, Vector2(0.46, 0.5), Vector2(0.34, 0.42), 0.3, Vector3(0.07 * side, 0.12, 0), mp, Vector3(0, 0, -0.18 * side), Vector2(-0.04 * side, 0))
+		plate(arm, Vector2(0.48, 0.04), Vector2(0.38, 0.04), 0.08, Vector3(0.08 * side, 0.0, 0.25), mframe, Vector3(0, 0, -0.18 * side))
+		if sty.back != "rotor" and sty.back != "tractor":
+			wheel(arm, 0.15, 0.08, Vector3(0.27 * side, 0.06, -0.02), rim)
+		box(arm, Vector3(0.18, 0.36, 0.2), Vector3(0, -0.22, 0), mframe, Vector3.ZERO, 0.03)
+		cyl(arm, 0.03, 0.3, Vector3(0.1 * side, -0.2, 0.06), mc)
+		sph(arm, 0.11, Vector3(0, -0.42, 0), mj)
+		var fore := pivot(arm, Vector3(0, -0.43, 0))
+		plate(fore, Vector2(0.36, 0.38), Vector2(0.26, 0.28), 0.42, Vector3(0, -0.2, 0), m_fore)
+		plate(fore, Vector2(0.04, 0.3), Vector2(0.04, 0.14), 0.36, Vector3(0.18 * side, -0.2, -0.02), mframe, Vector3(0, 0, 0.1 * side))
+		box(fore, Vector3(0.2, 0.03, 0.03), Vector3(0, -0.12, 0.19), me, Vector3.ZERO, 0.005)
+		box(fore, Vector3(0.26, 0.22, 0.26), Vector3(0, -0.46, 0.01), mj, Vector3.ZERO, 0.04)
+		box(fore, Vector3(0.27, 0.05, 0.1), Vector3(0, -0.4, 0.11), mc, Vector3.ZERO, 0.015)
+		var hand := pivot(fore, Vector3(0, -0.47, 0))
 		parts["arm_l" if side < 0 else "arm_r"] = arm
 		parts["fore_l" if side < 0 else "fore_r"] = fore
 		parts["hand_l" if side < 0 else "hand_r"] = hand
 	return parts
 
 
-## Машина, в которую превращается герой.
+## Передок машины на груди робота.
+static func _robot_front(chest: Node3D, front: String, cw: float, mp: Material, ms: Material, ma: Material, mg: Material,
+		mframe: Material, mj: Material, mc: Material, ml: Material, me: Material) -> void:
+	var z := 0.3
+	match front:
+		"van":
+			# широкая полоса стекла и световая линия, как у минивэна
+			plate(chest, Vector2(0.92 * cw, 0.06), Vector2(1.0 * cw, 0.05), 0.26, Vector3(0, 0.16, z + 0.02), mg, Vector3(-0.2, 0, 0))
+			box(chest, Vector3(0.84 * cw, 0.025, 0.03), Vector3(0, -0.02, z + 0.04), ml, Vector3.ZERO, 0.005)
+			box(chest, Vector3(0.56, 0.14, 0.05), Vector3(0, -0.16, z + 0.02), mj, Vector3.ZERO, 0.015)
+			for i in 3:
+				box(chest, Vector3(0.5, 0.012, 0.02), Vector3(0, -0.2 + i * 0.04, z + 0.05), mc)
+		"suv":
+			plate(chest, Vector2(0.4, 0.06), Vector2(0.46, 0.05), 0.24, Vector3(-0.22, 0.15, z + 0.02), mg, Vector3(-0.15, 0.12, 0))
+			plate(chest, Vector2(0.4, 0.06), Vector2(0.46, 0.05), 0.24, Vector3(0.22, 0.15, z + 0.02), mg, Vector3(-0.15, -0.12, 0))
+			plate(chest, Vector2(0.3, 0.05), Vector2(0.62, 0.05), 0.2, Vector3(0, -0.14, z + 0.02), ms)
+			for s in [-1, 1]:
+				box(chest, Vector3(0.16, 0.05, 0.03), Vector3(0.36 * s, -0.08, z + 0.03), ml, Vector3(0, 0, 0.2 * s))
+		"sport":
+			plate(chest, Vector2(0.8 * cw, 0.06), Vector2(0.6, 0.05), 0.24, Vector3(0, 0.14, z + 0.02), mg, Vector3(-0.3, 0, 0))
+			plate(chest, Vector2(0.3, 0.06), Vector2(0.56, 0.06), 0.22, Vector3(0, -0.14, z + 0.02), mj)
+			for s in [-1, 1]:
+				plate(chest, Vector2(0.18, 0.03), Vector2(0.12, 0.03), 0.04, Vector3(0.3 * s, -0.02, z + 0.04), ml, Vector3(0, 0, -0.25 * s))
+		"hatch":
+			plate(chest, Vector2(0.7, 0.06), Vector2(0.6, 0.05), 0.24, Vector3(0, 0.14, z + 0.02), mg, Vector3(-0.25, 0, 0))
+			box(chest, Vector3(0.44, 0.1, 0.05), Vector3(0, -0.17, z + 0.02), mj, Vector3.ZERO, 0.03)
+			for s in [-1, 1]:
+				sph(chest, 0.07, Vector3(0.3 * s, -0.06, z + 0.02), ml, Vector3(1.4, 0.8, 0.5))
+		"lambo":
+			plate(chest, Vector2(0.84 * cw, 0.05), Vector2(0.4, 0.05), 0.3, Vector3(0, 0.1, z + 0.03), ms, Vector3(-0.25, 0, 0))
+			plate(chest, Vector2(0.4, 0.05), Vector2(0.2, 0.04), 0.14, Vector3(0, 0.22, z + 0.0), mg, Vector3(-0.4, 0, 0))
+			for s in [-1, 1]:
+				plate(chest, Vector2(0.2, 0.03), Vector2(0.08, 0.03), 0.05, Vector3(0.28 * s, -0.05, z + 0.05), ml, Vector3(0, 0, -0.4 * s))
+				plate(chest, Vector2(0.14, 0.05), Vector2(0.04, 0.05), 0.14, Vector3(0.34 * s, -0.2, z + 0.03), mj, Vector3(0, 0, 0.5 * s))
+		"cross":
+			plate(chest, Vector2(0.82 * cw, 0.06), Vector2(0.7, 0.05), 0.2, Vector3(0, 0.18, z + 0.02), ms, Vector3(-0.2, 0, 0))
+			box(chest, Vector3(0.86 * cw, 0.025, 0.03), Vector3(0, 0.0, z + 0.04), ml, Vector3.ZERO, 0.005)
+			box(chest, Vector3(0.5, 0.12, 0.05), Vector3(0, -0.15, z + 0.02), mj, Vector3.ZERO, 0.02)
+			box(chest, Vector3(0.6, 0.03, 0.03), Vector3(0, -0.24, z + 0.04), ma, Vector3.ZERO, 0.005)
+		"heli":
+			sph(chest, 0.3, Vector3(0, 0.08, z - 0.05), mg, Vector3(1.25, 0.8, 0.55))
+			plate(chest, Vector2(0.8, 0.05), Vector2(0.6, 0.05), 0.12, Vector3(0, -0.2, z + 0.02), ms)
+			box(chest, Vector3(0.14, 0.05, 0.03), Vector3(0, -0.08, z + 0.1), ml)
+		_:
+			# трактор: решётка радиатора и фары
+			box(chest, Vector3(0.5, 0.36, 0.05), Vector3(0, -0.04, z + 0.02), mj, Vector3.ZERO, 0.02)
+			for i in 6:
+				box(chest, Vector3(0.44, 0.015, 0.02), Vector3(0, -0.18 + i * 0.055, z + 0.05), mc)
+			for s in [-1, 1]:
+				box(chest, Vector3(0.14, 0.1, 0.04), Vector3(0.38 * s, 0.12, z + 0.02), ml, Vector3.ZERO, 0.02)
+			plate(chest, Vector2(0.9 * cw, 0.3), Vector2(0.9 * cw, 0.2), 0.08, Vector3(0, 0.34, 0.06), ms)
+
+
+## «Кибл» — детали машины на спине робота.
+static func _robot_back(chest: Node3D, back: String, cw: float, mp: Material, ms: Material, ma: Material, mg: Material,
+		mframe: Material, mj: Material, mc: Material, mr: Material, rim: Color) -> void:
+	match back:
+		"doors":
+			for s in [-1, 1]:
+				var door := pivot(chest, Vector3(0.42 * s * cw, 0.2, -0.32))
+				door.rotation = Vector3(0.15, 0.5 * s, 0.3 * s)
+				plate(door, Vector2(0.06, 0.62), Vector2(0.06, 0.5), 0.6, Vector3(0.0, 0.1, -0.2), mp)
+				plate(door, Vector2(0.065, 0.34), Vector2(0.065, 0.26), 0.24, Vector3(0.0, 0.24, -0.18), mg)
+		"tractor":
+			for s in [-1, 1]:
+				var w := wheel(chest, 0.34, 0.22, Vector3(0.5 * s * cw, 0.3, -0.36), rim)
+				w.rotation.y = 0.0
+			cyl(chest, 0.05, 0.7, Vector3(0.3, 0.62, -0.2), mj)
+			cyl(chest, 0.07, 0.08, Vector3(0.3, 0.98, -0.2), ms)
+			box(chest, Vector3(0.7 * cw, 0.34, 0.24), Vector3(0, 0.12, -0.36), mframe, Vector3.ZERO, 0.03)
+		"spoiler":
+			box(chest, Vector3(1.3 * cw, 0.05, 0.26), Vector3(0, 0.7, -0.4), mj, Vector3(0.12, 0, 0), 0.01)
+			for s in [-1, 1]:
+				box(chest, Vector3(0.05, 0.36, 0.1), Vector3(0.4 * s, 0.5, -0.38), mj, Vector3.ZERO, 0.01)
+				plate(chest, Vector2(0.06, 0.5), Vector2(0.06, 0.36), 0.44, Vector3(0.48 * s * cw, 0.12, -0.36), mp, Vector3(0, 0.4 * s, 0.25 * s))
+		"hatch":
+			plate(chest, Vector2(0.7 * cw, 0.1), Vector2(0.6 * cw, 0.08), 0.5, Vector3(0, 0.12, -0.34), mp, Vector3(0.2, 0, 0))
+			plate(chest, Vector2(0.5 * cw, 0.11), Vector2(0.44 * cw, 0.09), 0.24, Vector3(0, 0.22, -0.35), mg, Vector3(0.2, 0, 0))
+			for s in [-1, 1]:
+				box(chest, Vector3(0.1, 0.06, 0.04), Vector3(0.3 * s, -0.02, -0.38), mr)
+		"scissor":
+			# двери-«ножницы» поднимаются вверх
+			for s in [-1, 1]:
+				var door := pivot(chest, Vector3(0.36 * s * cw, 0.3, -0.26))
+				door.rotation = Vector3(-0.35, 0.25 * s, 0.32 * s)
+				plate(door, Vector2(0.05, 0.42), Vector2(0.05, 0.18), 0.8, Vector3(0, 0.4, -0.05), ms, Vector3.ZERO, Vector2(0, -0.1))
+				plate(door, Vector2(0.055, 0.22), Vector2(0.055, 0.1), 0.34, Vector3(0, 0.36, -0.04), mp)
+		"rotor":
+			cyl(chest, 0.08, 0.3, Vector3(0, 0.46, -0.32), mj)
+			var hub := pivot(chest, Vector3(0, 0.62, -0.32), "rotor")
+			cyl(hub, 0.12, 0.08, Vector3.ZERO, mc)
+			for i in 4:
+				box(hub, Vector3(0.14, 0.025, 1.5), Vector3(0, 0, 0), mat(Color("e6e9ee"), 0.4, 0.4), Vector3(0, i * PI / 2.0 + PI / 4.0, 0), 0.01)
+			for s in [-1, 1]:
+				plate(chest, Vector2(0.08, 0.3), Vector2(0.08, 0.16), 0.6, Vector3(0.46 * s * cw, 0.0, -0.36), ms, Vector3(0, 0, 0.35 * s))
+			cyl(chest, 0.08, 0.7, Vector3(0, -0.2, -0.42), mp, Vector3(0.3, 0, 0), 0.04)
+		_:
+			box(chest, Vector3(0.6 * cw, 0.4, 0.2), Vector3(0, 0.1, -0.36), mframe, Vector3.ZERO, 0.03)
+
+
+# ---------------------------------------------------------------- МАШИНЫ
+
+## Машина (или вертолёт), в которую превращается герой. Смотрит вперёд по +Z.
 static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var car := pivot(root, Vector3.ZERO, "car")
-	var mp := paint(d.primary)
-	var ms := paint(d.secondary)
-	var mg := mat(Color(d.glass.r * 0.45, d.glass.g * 0.55, d.glass.b * 0.8), 0.3, 0.05)
-	var mj := mat(Color("26292f"), 0.6, 0.4)
-	var mc := mat(Color("e4e8f0"), 0.95, 0.15)
-	var ml := glow(Color("fff6c8"), 3.0)
+	var P: Color = d.primary
+	var S: Color = d.secondary
+	var A: Color = d.get("accent", S)
+	var mp := paint(P)
+	var ms := paint(S)
+	var ma := paint(A)
+	var mg := mat(Color(d.glass.r * 0.08, d.glass.g * 0.1, d.glass.b * 0.15), 0.75, 0.03)
+	var mj := mat(Color("1e2126"), 0.5, 0.45)
+	var mc := mat(Color("e4e8f0"), 0.95, 0.12)
+	var ml := glow(Color("fff6d8"), 3.5)
 	var mr := glow(Color("ff3030"), 2.5)
+	var rim: Color = d.get("rim", Color("c9ced6"))
 	var wheels: Array = []
-	var back := -1.0
+	var rotors: Array = []
 	match String(d.car):
 		"tractor":
-			box(car, Vector3(1.0, 0.55, 1.5), Vector3(0, 0.78, 0.25), mp, Vector3.ZERO, 0.12)
-			box(car, Vector3(0.92, 0.72, 0.82), Vector3(0, 1.32, -0.35), mg, Vector3.ZERO, 0.06)
-			box(car, Vector3(1.04, 0.1, 0.92), Vector3(0, 1.7, -0.35), mp)
-			cyl(car, 0.06, 0.6, Vector3(0.25, 1.3, 0.6), mc)
-			box(car, Vector3(1.12, 0.3, 0.2), Vector3(0, 0.45, 1.05), ms)
+			# капот с решёткой, кабина со стёклами, огромные задние колёса
+			box(car, Vector3(0.7, 0.22, 2.0), Vector3(0, 0.4, 0.05), mj, Vector3.ZERO, 0.03)
+			plate(car, Vector2(0.78, 1.1), Vector2(0.7, 1.0), 0.52, Vector3(0, 0.82, 0.52), mp, Vector3.ZERO, Vector2(0, -0.04))
+			box(car, Vector3(0.62, 0.4, 0.05), Vector3(0, 0.78, 1.09), mj, Vector3.ZERO, 0.02)
 			for i in 5:
-				box(car, Vector3(0.6, 0.03, 0.03), Vector3(0, 0.62 + i * 0.07, 1.01), mc)
-			wheels.append(wheel(car, 0.58, 0.34, Vector3(-0.64, 0.58, -0.45), d.secondary))
-			wheels.append(wheel(car, 0.58, 0.34, Vector3(0.64, 0.58, -0.45), d.secondary))
-			wheels.append(wheel(car, 0.34, 0.22, Vector3(-0.56, 0.34, 0.75), d.secondary))
-			wheels.append(wheel(car, 0.34, 0.22, Vector3(0.56, 0.34, 0.75), d.secondary))
-			box(car, Vector3(0.16, 0.1, 0.04), Vector3(-0.3, 0.88, 1.01), ml)
-			box(car, Vector3(0.16, 0.1, 0.04), Vector3(0.3, 0.88, 1.01), ml)
-			back = -0.8
-		"sport":
-			box(car, Vector3(1.08, 0.34, 2.24), Vector3(0, 0.44, 0), mp, Vector3.ZERO, 0.14)
-			box(car, Vector3(0.86, 0.3, 0.95), Vector3(0, 0.72, -0.15), mg, Vector3(0.1, 0, 0), 0.12)
-			box(car, Vector3(1.14, 0.05, 0.28), Vector3(0, 0.86, -1.02), ms)
-			box(car, Vector3(0.06, 0.26, 0.1), Vector3(-0.42, 0.7, -1.02), mj)
-			box(car, Vector3(0.06, 0.26, 0.1), Vector3(0.42, 0.7, -1.02), mj)
-			box(car, Vector3(0.6, 0.06, 0.8), Vector3(0, 0.62, 0.62), ms)
-			for x in [-0.56, 0.56]:
-				for z in [-0.7, 0.72]:
-					wheels.append(wheel(car, 0.25, 0.22, Vector3(x, 0.25, z), Color("dfe7f2")))
-			box(car, Vector3(0.24, 0.07, 0.04), Vector3(-0.36, 0.5, 1.12), ml)
-			box(car, Vector3(0.24, 0.07, 0.04), Vector3(0.36, 0.5, 1.12), ml)
-			back = -1.12
-		"mini":
-			box(car, Vector3(0.96, 0.46, 1.6), Vector3(0, 0.52, 0), mp, Vector3.ZERO, 0.16)
-			box(car, Vector3(0.86, 0.44, 0.96), Vector3(0, 0.95, -0.12), mg, Vector3.ZERO, 0.14)
-			box(car, Vector3(0.9, 0.08, 0.96), Vector3(0, 1.19, -0.12), ms)
-			for x in [-0.48, 0.48]:
-				for z in [-0.52, 0.52]:
-					wheels.append(wheel(car, 0.23, 0.18, Vector3(x, 0.23, z), d.secondary))
-			sph(car, 0.09, Vector3(-0.3, 0.62, 0.8), ml)
-			sph(car, 0.09, Vector3(0.3, 0.62, 0.8), ml)
-			back = -0.81
-		"minivan":
-			box(car, Vector3(1.1, 0.6, 2.1), Vector3(0, 0.62, 0), mp, Vector3.ZERO, 0.14)
-			box(car, Vector3(1.04, 0.56, 1.6), Vector3(0, 1.18, -0.22), mp, Vector3.ZERO, 0.14)
-			box(car, Vector3(1.08, 0.36, 1.4), Vector3(0, 1.2, -0.25), mg, Vector3.ZERO, 0.1)
-			box(car, Vector3(1.0, 0.3, 0.5), Vector3(0, 0.98, 0.72), mg, Vector3(-0.6, 0, 0), 0.08)
-			box(car, Vector3(0.8, 0.04, 0.04), Vector3(0, 1.5, -0.6), mc)
-			box(car, Vector3(0.8, 0.04, 0.04), Vector3(0, 1.5, 0.1), mc)
-			for x in [-0.56, 0.56]:
-				for z in [-0.68, 0.7]:
-					wheels.append(wheel(car, 0.27, 0.2, Vector3(x, 0.27, z), d.secondary))
-			box(car, Vector3(0.22, 0.1, 0.04), Vector3(-0.36, 0.72, 1.06), ml)
-			box(car, Vector3(0.22, 0.1, 0.04), Vector3(0.36, 0.72, 1.06), ml)
-			back = -1.06
-		"coupe":
-			box(car, Vector3(1.0, 0.42, 1.9), Vector3(0, 0.48, 0), mp, Vector3.ZERO, 0.2)
-			sph(car, 0.6, Vector3(0, 0.75, -0.1), mg, Vector3(0.8, 0.5, 1.1))
-			box(car, Vector3(0.86, 0.06, 0.4), Vector3(0, 0.72, 0.62), ms)
+				box(car, Vector3(0.54, 0.02, 0.03), Vector3(0, 0.64 + i * 0.07, 1.12), mc)
+			for s in [-1, 1]:
+				box(car, Vector3(0.12, 0.1, 0.04), Vector3(0.3 * s, 1.02, 1.08), ml, Vector3.ZERO, 0.02)
+			plate(car, Vector2(0.98, 0.9), Vector2(0.92, 0.84), 0.76, Vector3(0, 1.25, -0.42), mg)
+			for x in [-0.47, 0.47]:
+				for zz in [-0.83, -0.01]:
+					box(car, Vector3(0.06, 0.76, 0.06), Vector3(x, 1.25, zz), mp, Vector3.ZERO, 0.01)
+			plate(car, Vector2(1.08, 1.0), Vector2(1.0, 0.92), 0.1, Vector3(0, 1.68, -0.42), mp)
+			cyl(car, 0.06, 0.8, Vector3(0.24, 1.4, 0.76), mj)
+			cyl(car, 0.09, 0.1, Vector3(0.24, 1.84, 0.76), ms)
+			for s in [-1, 1]:
+				plate(car, Vector2(0.4, 0.9), Vector2(0.4, 0.7), 0.08, Vector3(0.66 * s, 1.0, -0.45), mp)
+				wheels.append(wheel(car, 0.62, 0.38, Vector3(0.68 * s, 0.62, -0.45), S, Color("22242a")))
+				wheels.append(wheel(car, 0.36, 0.24, Vector3(0.56 * s, 0.36, 0.78), S, Color("22242a")))
+			box(car, Vector3(0.16, 0.08, 0.04), Vector3(-0.3, 0.98, -0.88), mr)
+			box(car, Vector3(0.16, 0.08, 0.04), Vector3(0.3, 0.98, -0.88), mr)
+		"suv":
+			# угловатый внедорожник: стёкла по кругу, рейлинги, светлая «маска» спереди
+			plate(car, Vector2(1.12, 2.0), Vector2(1.1, 1.92), 0.52, Vector3(0, 0.6, 0), mp)
+			plate(car, Vector2(1.04, 1.3), Vector2(0.98, 1.14), 0.46, Vector3(0, 1.09, -0.18), mg, Vector3.ZERO, Vector2(0, -0.04))
 			for x in [-0.5, 0.5]:
-				for z in [-0.62, 0.62]:
-					wheels.append(wheel(car, 0.24, 0.18, Vector3(x, 0.24, z), d.secondary))
-			sph(car, 0.08, Vector3(-0.32, 0.56, 0.94), ml)
-			sph(car, 0.08, Vector3(0.32, 0.56, 0.94), ml)
-			torus(car, 0.08, 0.11, Vector3(0, 1.05, -0.1), glow(d.eye, 3.0))
-			back = -0.96
+				box(car, Vector3(0.05, 0.46, 0.08), Vector3(x, 1.09, 0.44), mp, Vector3(-0.1, 0, 0), 0.01)
+				box(car, Vector3(0.05, 0.46, 0.08), Vector3(x, 1.09, -0.2), mp, Vector3.ZERO, 0.01)
+				box(car, Vector3(0.05, 0.04, 1.0), Vector3(x * 0.8, 1.38, -0.2), mj, Vector3.ZERO, 0.01)
+			plate(car, Vector2(1.0, 1.16), Vector2(0.96, 1.08), 0.06, Vector3(0, 1.34, -0.2), mp)
+			plate(car, Vector2(0.7, 0.05), Vector2(0.5, 0.05), 0.3, Vector3(0, 0.62, 1.01), ms)
+			for s in [-1, 1]:
+				plate(car, Vector2(0.22, 0.04), Vector2(0.12, 0.04), 0.07, Vector3(0.38 * s, 0.76, 1.0), ml, Vector3(0, 0, -0.3 * s))
+				box(car, Vector3(0.08, 0.06, 0.12), Vector3(0.58 * s, 1.0, 0.4), mp, Vector3.ZERO, 0.02)
+			for x in [-0.55, 0.55]:
+				for zz in [-0.62, 0.62]:
+					box(car, Vector3(0.14, 0.12, 0.66), Vector3(x * 1.02, 0.7, zz), mp, Vector3.ZERO, 0.04)
+					wheels.append(wheel(car, 0.3, 0.24, Vector3(x, 0.3, zz), rim))
+			box(car, Vector3(0.16, 0.12, 0.04), Vector3(-0.42, 0.74, -1.0), mr)
+			box(car, Vector3(0.16, 0.12, 0.04), Vector3(0.42, 0.74, -1.0), mr)
+		"mini":
+			# маленький городской хэтчбек
+			box(car, Vector3(1.0, 0.46, 1.66), Vector3(0, 0.5, 0), mp, Vector3.ZERO, 0.16)
+			plate(car, Vector2(0.92, 1.12), Vector2(0.8, 0.78), 0.4, Vector3(0, 0.93, -0.16), mg, Vector3.ZERO, Vector2(0, -0.06))
+			plate(car, Vector2(0.82, 0.8), Vector2(0.78, 0.74), 0.05, Vector3(0, 1.15, -0.22), mp)
+			plate(car, Vector2(0.9, 0.36), Vector2(0.86, 0.3), 0.1, Vector3(0, 0.76, 0.62), mp, Vector3(0.15, 0, 0))
+			box(car, Vector3(0.5, 0.12, 0.05), Vector3(0, 0.38, 0.84), mj, Vector3.ZERO, 0.04)
+			box(car, Vector3(0.24, 0.04, 0.04), Vector3(0, 0.56, 0.84), mc, Vector3.ZERO, 0.01)
+			for s in [-1, 1]:
+				sph(car, 0.09, Vector3(0.3 * s, 0.62, 0.8), ml, Vector3(1.4, 0.8, 0.6))
+				box(car, Vector3(0.08, 0.06, 0.1), Vector3(0.48 * s, 0.86, 0.3), mp, Vector3.ZERO, 0.02)
+			for x in [-0.47, 0.47]:
+				for zz in [-0.52, 0.54]:
+					wheels.append(wheel(car, 0.23, 0.18, Vector3(x, 0.23, zz), rim))
+			box(car, Vector3(0.14, 0.1, 0.04), Vector3(-0.36, 0.66, -0.83), mr)
+			box(car, Vector3(0.14, 0.1, 0.04), Vector3(0.36, 0.66, -0.83), mr)
+		"minivan":
+			# высокий минивэн: сплошное тёмное остекление и световая полоса спереди
+			plate(car, Vector2(1.14, 2.24), Vector2(1.12, 2.14), 0.5, Vector3(0, 0.56, 0), mp)
+			plate(car, Vector2(1.1, 2.0), Vector2(1.02, 1.72), 0.58, Vector3(0, 1.1, -0.08), mp, Vector3.ZERO, Vector2(0, -0.08))
+			plate(car, Vector2(1.12, 1.94), Vector2(1.04, 1.66), 0.36, Vector3(0, 1.1, -0.08), mg, Vector3.ZERO, Vector2(0, -0.08))
+			plate(car, Vector2(1.0, 0.1), Vector2(0.96, 0.08), 0.4, Vector3(0, 1.04, 0.96), mg, Vector3(-0.5, 0, 0))
+			box(car, Vector3(1.0, 0.025, 0.03), Vector3(0, 0.78, 1.12), ml, Vector3.ZERO, 0.005)
+			box(car, Vector3(0.84, 0.26, 0.04), Vector3(0, 0.52, 1.12), mj, Vector3.ZERO, 0.03)
+			for i in 4:
+				box(car, Vector3(0.76, 0.012, 0.02), Vector3(0, 0.44 + i * 0.05, 1.14), mc)
+			for s in [-1, 1]:
+				box(car, Vector3(0.1, 0.22, 0.04), Vector3(0.48 * s, 0.52, 1.12), ml, Vector3.ZERO, 0.01)
+				box(car, Vector3(0.08, 0.1, 0.14), Vector3(0.6 * s, 1.0, 0.62), mj, Vector3.ZERO, 0.02)
+				box(car, Vector3(0.04, 0.04, 1.2), Vector3(0.36 * s, 1.42, -0.15), mj, Vector3.ZERO, 0.01)
+			for x in [-0.56, 0.56]:
+				for zz in [-0.72, 0.72]:
+					wheels.append(wheel(car, 0.29, 0.2, Vector3(x, 0.29, zz), Color("2c2f36")))
+			box(car, Vector3(1.0, 0.04, 0.04), Vector3(0, 0.9, -1.12), mr, Vector3.ZERO, 0.01)
+		"lambo":
+			# низкий клиновидный суперкар
+			plate(car, Vector2(1.16, 2.34), Vector2(1.02, 1.6), 0.34, Vector3(0, 0.4, 0), mp, Vector3.ZERO, Vector2(0, -0.2))
+			plate(car, Vector2(0.88, 1.24), Vector2(0.5, 0.42), 0.28, Vector3(0, 0.71, -0.18), mg, Vector3.ZERO, Vector2(0, -0.12))
+			plate(car, Vector2(0.92, 0.7), Vector2(0.8, 0.5), 0.12, Vector3(0, 0.62, -0.78), mp)
+			for s in [-1, 1]:
+				plate(car, Vector2(0.24, 0.03), Vector2(0.1, 0.03), 0.06, Vector3(0.36 * s, 0.5, 1.14), ml, Vector3(0, 0, -0.25 * s))
+				plate(car, Vector2(0.06, 0.5), Vector2(0.06, 0.1), 0.24, Vector3(0.58 * s, 0.46, -0.3), mj, Vector3.ZERO, Vector2(0, -0.15))
+				plate(car, Vector2(0.2, 0.06), Vector2(0.08, 0.04), 0.16, Vector3(0.34 * s, 0.32, 1.15), mj, Vector3(0, 0, 0.5 * s))
+				box(car, Vector3(0.18, 0.04, 0.04), Vector3(0.36 * s, 0.56, -1.12), mr, Vector3.ZERO, 0.01)
+				box(car, Vector3(0.06, 0.05, 0.12), Vector3(0.5 * s, 0.74, 0.25), mp, Vector3.ZERO, 0.02)
+			for x in [-0.56, 0.56]:
+				for zz in [-0.74, 0.72]:
+					wheels.append(wheel(car, 0.27, 0.24, Vector3(x, 0.27, zz), rim))
+			box(car, Vector3(0.6, 0.08, 0.06), Vector3(0, 0.3, -1.16), mj, Vector3.ZERO, 0.02)
+		"sport":
+			# спорткар с чёрной «мордой» и большим спойлером
+			plate(car, Vector2(1.14, 2.3), Vector2(1.0, 1.9), 0.34, Vector3(0, 0.42, 0), mp, Vector3.ZERO, Vector2(0, -0.08))
+			plate(car, Vector2(0.84, 1.1), Vector2(0.6, 0.5), 0.3, Vector3(0, 0.74, -0.2), mg, Vector3.ZERO, Vector2(0, -0.08))
+			plate(car, Vector2(0.98, 0.5), Vector2(0.9, 0.34), 0.06, Vector3(0, 0.61, 0.66), mp, Vector3(0.12, 0, 0))
+			plate(car, Vector2(0.4, 0.08), Vector2(0.8, 0.1), 0.3, Vector3(0, 0.38, 1.12), mj)
+			box(car, Vector3(1.3, 0.05, 0.3), Vector3(0, 0.94, -1.02), mj, Vector3(-0.08, 0, 0), 0.01)
+			for s in [-1, 1]:
+				box(car, Vector3(0.06, 0.32, 0.12), Vector3(0.42 * s, 0.76, -1.0), mj, Vector3.ZERO, 0.01)
+				plate(car, Vector2(0.22, 0.04), Vector2(0.12, 0.04), 0.06, Vector3(0.34 * s, 0.52, 1.13), ml, Vector3(0, 0, -0.2 * s))
+				box(car, Vector3(0.08, 0.06, 0.12), Vector3(0.48 * s, 0.76, 0.2), mj, Vector3.ZERO, 0.02)
+				box(car, Vector3(0.2, 0.05, 0.04), Vector3(0.38 * s, 0.54, -1.15), mr, Vector3.ZERO, 0.01)
+			for x in [-0.56, 0.56]:
+				for zz in [-0.72, 0.74]:
+					wheels.append(wheel(car, 0.26, 0.22, Vector3(x, 0.26, zz), rim))
+		"cross":
+			# белый кроссовер с чёрной крышей и тонкой LED-полосой
+			plate(car, Vector2(1.12, 2.1), Vector2(1.08, 1.96), 0.5, Vector3(0, 0.6, 0), mp)
+			plate(car, Vector2(1.02, 1.3), Vector2(0.9, 1.0), 0.42, Vector3(0, 1.06, -0.18), mg, Vector3.ZERO, Vector2(0, -0.06))
+			plate(car, Vector2(0.92, 1.02), Vector2(0.88, 0.96), 0.05, Vector3(0, 1.29, -0.24), mj)
+			plate(car, Vector2(1.0, 0.5), Vector2(0.94, 0.36), 0.08, Vector3(0, 0.88, 0.75), mp, Vector3(0.12, 0, 0))
+			box(car, Vector3(1.02, 0.025, 0.03), Vector3(0, 0.78, 1.05), ml, Vector3.ZERO, 0.005)
+			box(car, Vector3(0.7, 0.18, 0.04), Vector3(0, 0.5, 1.05), mj, Vector3.ZERO, 0.03)
+			box(car, Vector3(1.14, 0.05, 1.3), Vector3(0, 0.38, 0), ma, Vector3.ZERO, 0.01)
+			for x in [-0.56, 0.56]:
+				for zz in [-0.66, 0.66]:
+					box(car, Vector3(0.14, 0.14, 0.7), Vector3(x * 1.02, 0.68, zz), mj, Vector3.ZERO, 0.05)
+					wheels.append(wheel(car, 0.3, 0.22, Vector3(x, 0.3, zz), rim))
+			box(car, Vector3(1.0, 0.04, 0.04), Vector3(0, 0.8, -1.04), mr, Vector3.ZERO, 0.01)
+		"heli":
+			# вертолёт висит низко над землёй, винты крутятся
+			var heli := pivot(car, Vector3(0, 0.55, 0), "heli")
+			sph(heli, 0.6, Vector3(0, 0.62, 0.15), mp, Vector3(1.0, 0.95, 1.6))
+			sph(heli, 0.42, Vector3(0, 0.62, 0.72), mat(Color("8a9098"), 0.6, 0.3), Vector3(1.1, 0.95, 1.1))
+			sph(heli, 0.4, Vector3(0, 0.72, 0.62), mg, Vector3(1.15, 0.8, 1.05))
+			box(heli, Vector3(1.22, 0.1, 0.9), Vector3(0, 0.5, 0.0), ms, Vector3.ZERO, 0.03)
+			cyl(heli, 0.16, 1.7, Vector3(0, 0.78, -1.2), mp, Vector3(PI / 2 - 0.08, 0, 0), 0.08)
+			plate(heli, Vector2(0.06, 0.4), Vector2(0.05, 0.2), 0.6, Vector3(0, 1.12, -2.0), mp, Vector3.ZERO, Vector2(0, -0.12))
+			box(heli, Vector3(0.7, 0.04, 0.22), Vector3(0, 0.88, -1.8), ms, Vector3.ZERO, 0.01)
+			var tail := pivot(heli, Vector3(0.09, 1.1, -2.0), "tail_rotor")
+			for i in 2:
+				box(tail, Vector3(0.02, 0.5, 0.06), Vector3.ZERO, mat(Color("e6e9ee"), 0.4, 0.4), Vector3(i * PI / 2.0, 0, 0), 0.005)
+			cyl(heli, 0.07, 0.22, Vector3(0, 1.26, 0.1), mj)
+			var main := pivot(heli, Vector3(0, 1.38, 0.1), "rotor")
+			cyl(main, 0.12, 0.08, Vector3.ZERO, mc)
+			for i in 4:
+				box(main, Vector3(0.14, 0.025, 2.6), Vector3.ZERO, mat(Color("e6e9ee"), 0.4, 0.4), Vector3(0, i * PI / 2.0, 0), 0.01)
+			for s in [-1, 1]:
+				cyl(heli, 0.04, 1.6, Vector3(0.5 * s, -0.12, 0.1), mat(Color("d0d4dc"), 0.6, 0.3), Vector3(PI / 2, 0, 0))
+				for zz in [-0.3, 0.5]:
+					box(heli, Vector3(0.04, 0.4, 0.04), Vector3(0.42 * s, 0.1, zz), mat(Color("d0d4dc"), 0.6, 0.3), Vector3(0, 0, 0.3 * s), 0.01)
+				box(heli, Vector3(0.04, 0.12, 1.0), Vector3(0.61 * s, 0.6, 0.1), ms, Vector3.ZERO, 0.01)
+			box(heli, Vector3(0.12, 0.06, 0.04), Vector3(0, 0.5, 1.08), ml)
+			rotors = [main, tail]
 		_:
-			box(car, Vector3(1.06, 0.52, 1.92), Vector3(0, 0.56, 0), mp, Vector3.ZERO, 0.14)
-			box(car, Vector3(0.98, 0.5, 1.16), Vector3(0, 1.06, -0.2), mg, Vector3.ZERO, 0.12)
-			box(car, Vector3(1.02, 0.08, 1.16), Vector3(0, 1.33, -0.2), mp)
-			box(car, Vector3(1.12, 0.16, 0.16), Vector3(0, 0.36, 0.96), mj)
+			box(car, Vector3(1.06, 0.52, 1.92), Vector3(0, 0.56, 0), mp, Vector3.ZERO, 0.08)
+			plate(car, Vector2(0.98, 1.16), Vector2(0.9, 0.9), 0.46, Vector3(0, 1.05, -0.2), mg)
 			for x in [-0.54, 0.54]:
-				for z in [-0.62, 0.62]:
-					wheels.append(wheel(car, 0.28, 0.2, Vector3(x, 0.28, z), d.secondary))
-			box(car, Vector3(0.2, 0.12, 0.04), Vector3(-0.36, 0.66, 0.97), ml)
-			box(car, Vector3(0.2, 0.12, 0.04), Vector3(0.36, 0.66, 0.97), ml)
-			back = -0.97
-	box(car, Vector3(0.16, 0.08, 0.04), Vector3(-0.38, 0.6, back), mr)
-	box(car, Vector3(0.16, 0.08, 0.04), Vector3(0.38, 0.6, back), mr)
-	return {"car": car, "wheels": wheels}
+				for zz in [-0.62, 0.62]:
+					wheels.append(wheel(car, 0.28, 0.2, Vector3(x, 0.28, zz), rim))
+	return {"car": car, "wheels": wheels, "rotors": rotors}
 
 
 ## Посох с когтями для суперудара «Терра-зуб».

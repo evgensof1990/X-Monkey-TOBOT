@@ -21,6 +21,9 @@ func _ready() -> void:
 		Pads.virtual[101] = {}
 		var a := "Z" if args.has("--level2") else "T"
 		var b := "Pi" if args.has("--level2") else "Y"
+		if args.has("--new-heroes"):
+			a = "W"
+			b = "H"
 		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
 		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": 2 if args.has("--level2") else 1})
 	elif args.has("--options"):

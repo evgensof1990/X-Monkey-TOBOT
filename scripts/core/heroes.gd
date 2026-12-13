@@ -1,7 +1,8 @@
 class_name Heroes
-## Описание четырёх героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
+## Описание героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
+## primary — основной цвет, secondary — второй, accent — третий, rim — цвет дисков колёс.
 
-const ORDER := ["T", "X", "D", "Y", "Z", "Pi"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H"]
 
 
 static func data(id: String) -> Dictionary:
@@ -9,8 +10,8 @@ static func data(id: String) -> Dictionary:
 		"T":
 			return {
 				"id": "T", "name": "Тобот T",
-				"primary": Color("f2c230"), "secondary": Color("3e9e44"), "dark": Color("2b2f36"),
-				"glass": Color("8fd6ff"), "eye": Color("7dff6a"),
+				"primary": Color("f2ac1c"), "secondary": Color("3f9a3c"), "accent": Color("3a3d44"), "dark": Color("2b2f36"),
+				"glass": Color("8fd6ff"), "eye": Color("7dff6a"), "rim": Color("4caf48"),
 				"car": "tractor", "speed": 4.4, "power": 1.35, "hp": 130.0, "size": 1.12,
 				"super_name": "Терра-зуб",
 				"desc": "Силач-строитель. Медленный, но бьёт очень сильно.",
@@ -19,8 +20,8 @@ static func data(id: String) -> Dictionary:
 		"X":
 			return {
 				"id": "X", "name": "Тобот X",
-				"primary": Color("ff8a1f"), "secondary": Color("f6e3c0"), "dark": Color("3b2a22"),
-				"glass": Color("9fe0ff"), "eye": Color("39d8ff"),
+				"primary": Color("ff8414"), "secondary": Color("f4ead8"), "accent": Color("3a3d44"), "dark": Color("3b2a22"),
+				"glass": Color("9fe0ff"), "eye": Color("39d8ff"), "rim": Color("cfd4dc"),
 				"car": "suv", "speed": 5.9, "power": 1.1, "hp": 105.0, "size": 1.0,
 				"super_name": "Энергетический удар",
 				"desc": "Сильный и ловкий. Хорошо прыгает.",
@@ -29,18 +30,28 @@ static func data(id: String) -> Dictionary:
 		"D":
 			return {
 				"id": "D", "name": "Тобот D",
-				"primary": Color("9fd83a"), "secondary": Color("f4f7ee"), "dark": Color("3a4a2a"),
-				"glass": Color("a8e3ff"), "eye": Color("ffd23a"),
+				"primary": Color("cfdc3c"), "secondary": Color("f4f7ee"), "accent": Color("4a5a2a"), "dark": Color("3a4a2a"),
+				"glass": Color("a8e3ff"), "eye": Color("ffd23a"), "rim": Color("eef0f2"),
 				"car": "mini", "speed": 6.6, "power": 0.85, "hp": 95.0, "size": 0.92,
 				"super_name": "Щекотка и скорость",
 				"desc": "Самый быстрый. Удары слабее, но очень частые.",
 				"super_desc": "Забегает злодею за спину и щекочет! Злодей хохочет и не может драться.",
 			}
+		"Y":
+			return {
+				"id": "Y", "name": "Тобот Y",
+				"primary": Color("1f9be0"), "secondary": Color("38c6f0"), "accent": Color("1d2026"), "dark": Color("dfe7f2"),
+				"glass": Color("bfefff"), "eye": Color("ff4a4a"), "rim": Color("c9ced6"),
+				"car": "sport", "speed": 5.6, "power": 1.05, "hp": 100.0, "size": 1.0,
+				"super_name": "Скоростной пинок",
+				"desc": "Мастер ударов ногами. Очень быстрый.",
+				"super_desc": "Супербыстрый пинок — злодей улетает очень далеко и сбивает других!",
+			}
 		"Z":
 			return {
 				"id": "Z", "name": "Тобот Z",
-				"primary": Color("e02a2a"), "secondary": Color("f2f2f2"), "dark": Color("2a2c34"),
-				"glass": Color("a8d8ff"), "eye": Color("ffd23a"),
+				"primary": Color("e0262a"), "secondary": Color("f2f2f2"), "accent": Color("2a2c34"), "dark": Color("2a2c34"),
+				"glass": Color("a8d8ff"), "eye": Color("ffd23a"), "rim": Color("3a3d44"),
 				"car": "minivan", "speed": 5.0, "power": 1.2, "hp": 120.0, "size": 1.06,
 				"super_name": "Турбо-торнадо",
 				"desc": "Крепкий и надёжный, как семейный минивэн. Держит удар.",
@@ -49,20 +60,30 @@ static func data(id: String) -> Dictionary:
 		"Pi":
 			return {
 				"id": "Pi", "name": "Тобот Pi",
-				"primary": Color("ff6fb4"), "secondary": Color("fff0f8"), "dark": Color("5a2a48"),
-				"glass": Color("ffd0f0"), "eye": Color("7af0ff"),
-				"car": "coupe", "speed": 6.0, "power": 0.95, "hp": 100.0, "size": 0.96,
+				"primary": Color("ff6ec4"), "secondary": Color("f6f2f8"), "accent": Color("d0359e"), "dark": Color("5a2a48"),
+				"glass": Color("ffd0f0"), "eye": Color("7af0ff"), "rim": Color("c9ced6"),
+				"car": "lambo", "speed": 6.0, "power": 0.95, "hp": 100.0, "size": 0.96,
 				"super_name": "Пузырь-ловушка",
 				"desc": "Ловкая и хитрая. Хороша против толпы.",
 				"super_desc": "Выпускает большие розовые пузыри: злодеи застревают в них и улетают вверх!",
 			}
+		"W":
+			return {
+				"id": "W", "name": "Тобот W",
+				"primary": Color("eef1f5"), "secondary": Color("2f8fe8"), "accent": Color("8f98a6"), "dark": Color("2a2e36"),
+				"glass": Color("9fe0ff"), "eye": Color("39e8ff"), "rim": Color("3a3d44"),
+				"car": "cross", "speed": 5.4, "power": 1.1, "hp": 110.0, "size": 1.02,
+				"super_name": "Молния-разряд",
+				"desc": "Умный и точный. Бьёт током.",
+				"super_desc": "Поднимает руки — с неба бьют молнии по всем злодеям рядом!",
+			}
 		_:
 			return {
-				"id": "Y", "name": "Тобот Y",
-				"primary": Color("2a63d8"), "secondary": Color("38c6f0"), "dark": Color("dfe7f2"),
-				"glass": Color("bfefff"), "eye": Color("ff4a4a"),
-				"car": "sport", "speed": 5.6, "power": 1.05, "hp": 100.0, "size": 1.0,
-				"super_name": "Скоростной пинок",
-				"desc": "Мастер ударов ногами. Очень быстрый.",
-				"super_desc": "Супербыстрый пинок — злодей улетает очень далеко и сбивает других!",
+				"id": "H", "name": "Тобот H",
+				"primary": Color("24407e"), "secondary": Color("e2383a"), "accent": Color("eef1f5"), "dark": Color("1d2436"),
+				"glass": Color("9fd0ff"), "eye": Color("ffd23a"), "rim": Color("c9ced6"),
+				"car": "heli", "speed": 5.2, "power": 1.1, "hp": 115.0, "size": 1.06,
+				"super_name": "Ракетный залп",
+				"desc": "Летает! Сверху видит всех злодеев.",
+				"super_desc": "Взлетает на винте и выпускает ракеты по всем злодеям на экране!",
 			}

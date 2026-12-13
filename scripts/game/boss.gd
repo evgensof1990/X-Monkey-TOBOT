@@ -8,6 +8,8 @@ var _summons := 0
 var _charge_dir := 1
 var _jump_goal := Vector3.ZERO
 var intro := true
+var summon_kind := "small"
+var trail_color := Color("8a4fd0")
 
 
 func setup(_k: String) -> void:
@@ -69,16 +71,17 @@ func _tick(dt: float) -> void:
 	if state in [S.IDLE, S.WALK] and attack_cd <= 0.0:
 		target = level.nearest_hero(self)
 		if target:
-			var dx := absf(target.global_position.x - global_position.x)
-			var r := randf()
-			if dx < reach + 0.3 and absf(target.global_position.z - global_position.z) < 1.2:
-				_start("slam")
-			elif r < 0.5:
-				_start("stomp")
-			else:
-				_start("charge")
+			_start(_pick_move())
 			return
 	super._tick(dt)
+
+
+## Какой приём сделать сейчас. Наследники (огненный босс) добавляют свои.
+func _pick_move() -> String:
+	var dx := absf(target.global_position.x - global_position.x)
+	if dx < reach + 0.3 and absf(target.global_position.z - global_position.z) < 1.2:
+		return "slam"
+	return "stomp" if randf() < 0.5 else "charge"
 
 
 func _start(m: String) -> void:
@@ -152,7 +155,7 @@ func _special(dt: float) -> void:
 			elif t < 2.6:
 				vel = Vector3(_charge_dir * 11.0, 0, 0)
 				if int(t * 10) % 2 == 0:
-					Fx.afterimage(level, global_position, Color("8a4fd0"), 3.0)
+					Fx.afterimage(level, global_position, trail_color, 3.0)
 				for h in level.heroes_in_radius(global_position + Vector3(0, 0, 0), 1.8):
 					h.take_hit(self, dm * 0.9, Vector3(_charge_dir * 12.0, 8.0, 0), true)
 				if level.at_arena_edge(self, _charge_dir):
@@ -167,7 +170,7 @@ func _special(dt: float) -> void:
 			if t > 0.6 and not _hit_done:
 				_hit_done = true
 				var n := 2 if Game.players.size() < 2 else 3
-				level.boss_summon(n)
+				level.boss_summon(n, summon_kind)
 			if t > 1.6:
 				_end_move()
 

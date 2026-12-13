@@ -277,6 +277,14 @@ SONGS = {
             E5 G5 B5 E6-2 F#6 G6 E6   G6-2 E6-2 C6-4   A5 B5 C6 D6 F#6-2 A6-2   B5-6 r-2
             G5-2 C6-2 E6-3 D6   F#6-2 D6-2 A5-4   B5 A5 G5 B5 E6-4   G6 F#6 E6 D6 B5-4
             C6-2 E6-2 G6-3 F#6   F#6-2 D6-2 A5-2 D6-2   D#6-2 F#6-2 B6-4   B6-4 F#6-2 D#6-2"""),
+    "music_level3": dict(
+        bpm=146, drums="heavy", bass="octave", arp="updown", lead="saw",
+        chords="Em Em C D Em Em F G Am Am C D Em C D B",
+        melody="""
+            E5 r G5 E5 r B5 A5 G5   F5-2 E5 D5 E5-4   E5 r G5 E5 r C6 B5 A5   B5-3 A5 G5-2 F#5-2
+            E6-2 D6 B5 G5-2 E5-2   F5 G5 A5 C6-2 B5 A5 F5   G5-2 E5-2 B4-4   C5 D5 E5 G5 F5-2 E5-2
+            A5-3 G5 F5-2 E5-2   D5-2 F5-2 A5-4   G5 A5 B5 D6-3 B5-2   E5-8
+            E5 F5 G5 A5 B5-2 C6-2   D6-2 C6 B5 A5-4   G5 F5 E5 D5 F5-2 A5-2   B5-4 E6-4"""),
     "music_boss": dict(
         bpm=150, drums="heavy", bass="gallop", arp="pulse", lead="saw",
         chords="Cm Cm Ab Bb Cm Cm Fm G Ab Bb Cm Cm Fm G Ab G",

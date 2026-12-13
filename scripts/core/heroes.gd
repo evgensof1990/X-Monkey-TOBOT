@@ -2,7 +2,7 @@ class_name Heroes
 ## Описание героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
 ## primary — основной цвет, secondary — второй, accent — третий, rim — цвет дисков колёс.
 
-const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B"]
 
 
 static func data(id: String) -> Dictionary:
@@ -76,6 +76,36 @@ static func data(id: String) -> Dictionary:
 				"super_name": "Молния-разряд",
 				"desc": "Умный и точный. Бьёт током.",
 				"super_desc": "Поднимает руки — с неба бьют молнии по всем злодеям рядом!",
+			}
+		"P":
+			return {
+				"id": "P", "name": "Тобот P",
+				"primary": Color("2a6cf0"), "secondary": Color("f4f6fa"), "accent": Color("ff3a3a"), "dark": Color("1d2436"),
+				"glass": Color("9fd0ff"), "eye": Color("7df0ff"), "rim": Color("c9ced6"),
+				"car": "moped", "rig": "patrol", "speed": 6.2, "power": 0.95, "hp": 100.0, "size": 0.98,
+				"super_name": "Сирена-таран",
+				"desc": "Патрульный. Самый шустрый, на мопеде догонит любого.",
+				"super_desc": "Включает мигалку и на мопеде проносится сквозь всех злодеев!",
+			}
+		"L":
+			return {
+				"id": "L", "name": "Тобот L",
+				"primary": Color("e0303c"), "secondary": Color("f4f6fa"), "accent": Color("3a3d44"), "dark": Color("3a1a1e"),
+				"glass": Color("9fd0ff"), "eye": Color("7dffb0"), "rim": Color("c9ced6"),
+				"car": "plane", "rig": "medic", "speed": 5.4, "power": 1.05, "hp": 115.0, "size": 1.04,
+				"super_name": "Авиаудар",
+				"desc": "Лётчик-спасатель. Превращается в реактивный самолёт.",
+				"super_desc": "Взлетает самолётом и сбрасывает бомбы на всех злодеев!",
+			}
+		"B":
+			return {
+				"id": "B", "name": "Тобот B",
+				"primary": Color("8a5cf0"), "secondary": Color("2e3038"), "accent": Color("ffb020"), "dark": Color("23202e"),
+				"glass": Color("9fd0ff"), "eye": Color("ff5a3a"), "rim": Color("6a6e78"),
+				"car": "tank", "rig": "b_tank", "speed": 4.2, "power": 1.4, "hp": 150.0, "size": 1.1,
+				"super_name": "Лазерный меч",
+				"desc": "Броневой. Медленный, но очень крепкий — превращается в танк.",
+				"super_desc": "Достаёт лазерный меч, крутится вихрем и пускает огненную волну!",
 			}
 		_:
 			return {

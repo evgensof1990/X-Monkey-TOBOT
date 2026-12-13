@@ -100,7 +100,42 @@ func _ready() -> void:
 	collect_meshes()
 
 
+## Какая модель со скелетом у каждого вида злодея (остальные собираются из деталей).
+const RIGS := {
+	"small": {"rig": "m_chimp"},
+	"bomber": {"rig": "m_simio", "scale": 0.95},
+	"ninja": {"rig": "m_trooper"},
+	"jet": {"rig": "m_macaque"},
+	"big": {"rig": "m_orangutan", "scale": 1.05},
+	"boss": {"rig": "m_muscular", "scale": 1.0},
+	"ember": {"rig": "m_chimp", "tint": Color(1.3, 0.6, 0.42), "glow": Color(0.8, 0.2, 0.0)},
+	"lava": {"rig": "m_macaque", "tint": Color(1.1, 0.55, 0.4), "glow": Color(0.9, 0.25, 0.0)},
+	"magma": {"rig": "m_lava", "scale": 1.1},
+	"magmaboss": {"rig": "m_lava", "scale": 1.15},
+}
+## Высота моделей со скелетом подобрана под прежние обезьяны (около 1,4 м при size = 1).
+const RIG_SCALE := 0.7
+
+
 func _build(inner: Node3D) -> Dictionary:
+	if RIGS.has(kind):
+		var d: Dictionary = (RIGS[kind] as Dictionary).duplicate()
+		d["id"] = kind
+		d["scale"] = float(d.get("scale", 1.0)) * RIG_SCALE
+		var r := MechRig.build(inner, d)
+		inner.scale = Vector3.ONE * size
+		if kind == "jet":
+			# ракетный ранец за спиной
+			var pack := Node3D.new()
+			pack.position = Vector3(0, 0.95, -0.24)
+			inner.add_child(pack)
+			Models.box(pack, Vector3(0.42, 0.42, 0.2), Vector3.ZERO, Models.mat(Color("6b6f7c"), 0.7, 0.35))
+			var fl := []
+			for sd in [-1, 1]:
+				Models.cyl(pack, 0.08, 0.32, Vector3(0.15 * sd, -0.08, -0.1), Models.mat(Color("4a4e58"), 0.8, 0.3))
+				fl.append(Models.sph(pack, 0.07, Vector3(0.15 * sd, -0.3, -0.1), Models.glow(Color("ffa030"), 5.0), Vector3(1, 2.4, 1)))
+			r["flames"] = fl
+		return r
 	var p := Models.build_monkey(inner, kind)
 	inner.scale = Vector3.ONE * size
 	return p
@@ -128,6 +163,11 @@ func take_hit(attacker: Node, d: float, knock: Vector3, launch: bool, stun: floa
 		flash_t = 0.1
 		return true
 	var ok := super.take_hit(attacker, d, knock, launch, stun)
+	if ok and level and attacker is Hero and (attacker as Hero).state == S.SUPER:
+		# попадание суперудара: цветная вспышка искр и маленький огненный шар
+		var col: Color = (attacker as Hero).data.primary.lerp(Color.WHITE, 0.35)
+		Fx.hit_flash(level, chest(), col, 1.2 + size * 0.3)
+		Fx.fireball(level, chest(), 0.9 * size, 0.45)
 	if ok:
 		_drop_token()
 		move = ""

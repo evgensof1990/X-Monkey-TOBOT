@@ -24,10 +24,13 @@ func _ready() -> void:
 		if args.has("--new-heroes"):
 			a = "W"
 			b = "H"
+		if args.has("--v8-heroes"):
+			a = "P"
+			b = "L"
 		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
 		if args.has("--three"):
 			Pads.virtual[102] = {}
-			Game.players.append({"device": 102, "hero": "D", "bot": true})
+			Game.players.append({"device": 102, "hero": "B" if args.has("--v8-heroes") else "D", "bot": true})
 		var lv := 3 if args.has("--level3") else (2 if args.has("--level2") else 1)
 		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": lv})
 	elif args.has("--options"):

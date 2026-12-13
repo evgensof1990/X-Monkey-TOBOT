@@ -238,8 +238,18 @@ func _warmup() -> void:
 		x += 1.2
 		if k == "walker":
 			Models.build_walker(n)
+		elif MonkeyScript.RIGS.has(String(k)):
+			# модели со скелетом: грузим заранее, чтобы не было рывка при появлении
+			var d: Dictionary = (MonkeyScript.RIGS[String(k)] as Dictionary).duplicate()
+			d["id"] = k
+			d["scale"] = 0.1
+			MechRig.build(n, d)
 		else:
 			Models.build_monkey(n, String(k))
+	# огонь, искры и лазер — шейдеры компилируются один раз здесь
+	Fx.fireball(warm, Vector3(cam_x, 1, 0), 0.3, 0.2)
+	Fx.hit_flash(warm, Vector3(cam_x, 1, 0), Color.WHITE, 0.3)
+	Fx.laser(warm, Vector3(cam_x, 1, 0), Vector3(cam_x + 1, 1, 0), Color.WHITE, 0.1, 0.2)
 	if level_id == 2:
 		var gs := Node3D.new()
 		warm.add_child(gs)
@@ -312,13 +322,26 @@ func _build_laser(x: float) -> void:
 	for s in [-1, 1]:
 		Models.box(node, Vector3(0.5, 2.6, 0.5), Vector3(0, 1.3, (Stage.PLATFORM_HALF_WIDTH - 0.3) * s), Models.mat(Color("3a3444"), 0.7, 0.35))
 		Models.sph(node, 0.18, Vector3(0, 2.0, (Stage.PLATFORM_HALF_WIDTH - 0.6) * s), Models.glow(Color("ff3030"), 3.0))
-	var beam := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.12, 1.8, Stage.PLATFORM_HALF_WIDTH * 2.0 - 1.0)
-	beam.mesh = bm
-	beam.material_override = Models.glow(Color(1, 0.2, 0.2, 0.7), 4.0)
-	beam.position = Vector3(0, 0.95, 0)
+	# лазерная стена (модель futuristic sci-fi laser barrier) и тонкий яркий луч в середине
+	var beam := Node3D.new()
 	node.add_child(beam)
+	var wall := MeshInstance3D.new()
+	wall.mesh = Fx.fx_mesh("laser_barrier")
+	wall.material_override = Fx.add_mat("laser_barrier")
+	wall.set_instance_shader_parameter("col", Color(1.0, 0.25, 0.2))
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wall.rotation.y = PI / 2
+	wall.scale = Vector3((Stage.PLATFORM_HALF_WIDTH * 2.0 - 1.0) / 4.0, 1.25, 1.0)
+	wall.position = Vector3(0, 0.05, 0)
+	beam.add_child(wall)
+	var core := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.05, 1.7, Stage.PLATFORM_HALF_WIDTH * 2.0 - 1.0)
+	core.mesh = bm
+	core.material_override = Models.glow(Color(1, 0.3, 0.25, 0.5), 3.0)
+	core.position = Vector3(0, 0.95, 0)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.add_child(core)
 	lasers.append({"x": x, "beam": beam, "t": randf() * 3.0})
 
 
@@ -484,7 +507,7 @@ func _lasers_tick(dt: float) -> void:
 	for l in lasers:
 		l.t += dt
 		var on := fmod(l.t, 3.6) < 1.8
-		(l.beam as MeshInstance3D).visible = on
+		(l.beam as Node3D).visible = on
 		if not on:
 			continue
 		for h in heroes:

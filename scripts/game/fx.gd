@@ -6,6 +6,96 @@ static var _balls := {}
 static var _curve: Curve
 static var _dust_curve: Curve
 static var _dust_mat: StandardMaterial3D
+# Модели эффектов (assets/models/fx, авторы — в CREDITS.md)
+static var _fx_mesh := {}
+static var _fire_mat: ShaderMaterial
+static var _add_mats := {}
+
+
+## Сетка из модели эффекта (берём первую MeshInstance3D из .glb).
+static func fx_mesh(name: String) -> Mesh:
+	if not _fx_mesh.has(name):
+		var inst: Node = (load("res://assets/models/fx/%s.glb" % name) as PackedScene).instantiate()
+		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		_fx_mesh[name] = mi.mesh
+		var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/fx_add.gdshader")
+		if src and src.albedo_texture:
+			sm.set_shader_parameter("tex", src.albedo_texture)
+		_add_mats[name] = sm
+		inst.free()
+	return _fx_mesh[name]
+
+
+static func add_mat(name: String) -> ShaderMaterial:
+	fx_mesh(name)
+	return _add_mats[name]
+
+
+## Огненный шар из модели взрыва: раздувается, крутится и тает в дым.
+static func fireball(parent: Node, pos: Vector3, radius: float = 1.5, dur: float = 0.75) -> void:
+	if _fire_mat == null:
+		_fire_mat = ShaderMaterial.new()
+		_fire_mat.shader = load("res://shaders/fx_fire.gdshader")
+	var m := MeshInstance3D.new()
+	m.mesh = fx_mesh("boom")
+	m.material_override = _fire_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	m.global_position = pos
+	m.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+	m.set_instance_shader_parameter("seed", randf() * 50.0)
+	m.scale = Vector3.ONE * radius * 0.35
+	var tw := m.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(m, "scale", Vector3.ONE * radius * 1.25, dur).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "rotation:y", m.rotation.y + 1.2, dur)
+	tw.tween_property(m, "global_position:y", pos.y + radius * 0.35, dur)
+	tw.tween_method(func(v: float): m.set_instance_shader_parameter("t", v), 0.0, 1.0, dur)
+	tw.chain().tween_callback(m.queue_free)
+
+
+## Вспышка искр от модели sparksexplosion — для ударов.
+static func hit_flash(parent: Node, pos: Vector3, color: Color, size: float = 1.0) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = fx_mesh("sparks")
+	m.material_override = add_mat("sparks")
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	m.global_position = pos
+	m.rotation = Vector3(randf_range(-0.5, 0.5), randf() * TAU, randf() * TAU)
+	m.set_instance_shader_parameter("col", color)
+	m.scale = Vector3.ONE * size * 0.5
+	var tw := m.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(m, "scale", Vector3.ONE * size * 1.6, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float): m.set_instance_shader_parameter("fade", v), 1.0, 0.0, 0.22)
+	tw.chain().tween_callback(m.queue_free)
+
+
+## Лазерный луч (модель laser_shot) от a до b, гаснет за dur секунд.
+static func laser(parent: Node, a: Vector3, b: Vector3, color: Color, width: float = 1.0, dur: float = 0.25) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = fx_mesh("laser_shot")
+	m.material_override = add_mat("laser_shot")
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	var len := maxf(0.01, a.distance_to(b))
+	var y := (b - a) / len
+	var x := y.cross(Vector3.UP)
+	if x.length() < 0.1:
+		x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	# у модели луч вытянут вдоль оси Z
+	m.global_transform = Transform3D(Basis(x * width * 4.0, z * width * 4.0, y * len / 2.0), (a + b) * 0.5)
+	m.set_instance_shader_parameter("col", color)
+	if dur > 0.0:
+		var tw := m.create_tween()
+		tw.tween_method(func(v: float): m.set_instance_shader_parameter("fade", v), 1.0, 0.0, dur)
+		tw.tween_callback(m.queue_free)
+	return m
 
 
 static func _fade_curve() -> Curve:
@@ -241,8 +331,10 @@ static func swoosh(parent: Node, pos: Vector3, facing: int, color: Color = Color
 
 ## Большой взрыв: вспышка, кольцо, обломки, дым.
 static func explosion(parent: Node, pos: Vector3, radius: float = 2.5) -> void:
-	burst(parent, pos, Color("ffb03a"), radius, 0.45)
-	burst(parent, pos, Color("fff2a0"), radius * 0.6, 0.25)
+	fireball(parent, pos, radius * 0.9, 0.8)
+	fireball(parent, pos + Vector3(randf_range(-0.3, 0.3), 0.2, 0.1), radius * 0.6, 0.55)
+	hit_flash(parent, pos, Color("ffb03a"), radius * 0.9)
+	burst(parent, pos, Color("fff2a0"), radius * 0.6, 0.2)
 	ring(parent, Vector3(pos.x, 0.05, pos.z), Color("ff7a2a"), radius * 1.3, 0.45)
 	particles(parent, pos, Color("ff8a2a"), 24, 9.0, 0.7, 0.14, -14.0)
 	dust(parent, Vector3(pos.x, 0, pos.z), 10, 0.35)

@@ -1,7 +1,9 @@
 class_name Monkey
 extends Fighter
 ## Злые космические обезьяны и их умное поведение.
-## kind: small (мелкая), big (крупная), bomber (подрывник), ninja (ниндзя), jet (ракетная).
+## kind: small (мелкая), big (крупная), bomber (подрывник), ninja (ниндзя), jet (ракетная),
+## ember (угольная, прыгучая), lava (лавовая, кидает огненные шары), magma (магмовый громила,
+## бьёт кулаками в землю так, что вокруг вспыхивает огненное кольцо).
 ##
 ## Как думает обезьяна:
 ## * выбирает сторону от героя, где меньше своих, и держится на дистанции, кружит и делает обманки;
@@ -16,6 +18,10 @@ const KINDS := {
 	"bomber": {"hp": 40.0, "speed": 3.4, "dmg": 6.0, "reach": 1.2, "windup": 0.5, "size": 0.95, "points": 200, "dodge": 0.3, "leap": 0.0},
 	"ninja": {"hp": 55.0, "speed": 5.0, "dmg": 9.0, "reach": 1.4, "windup": 0.32, "size": 0.95, "points": 250, "dodge": 0.65, "leap": 0.25},
 	"jet": {"hp": 36.0, "speed": 4.5, "dmg": 8.0, "reach": 1.3, "windup": 0.4, "size": 0.9, "points": 200, "dodge": 0.0, "leap": 0.0},
+	# Уровень 3, огненная планета: три обезьяны от слабой к сильной
+	"ember": {"hp": 34.0, "speed": 4.4, "dmg": 7.0, "reach": 1.3, "windup": 0.42, "size": 0.9, "points": 150, "dodge": 0.3, "leap": 0.55},
+	"lava": {"hp": 62.0, "speed": 3.3, "dmg": 9.0, "reach": 1.4, "windup": 0.55, "size": 1.05, "points": 300, "dodge": 0.15, "leap": 0.0},
+	"magma": {"hp": 150.0, "speed": 2.5, "dmg": 15.0, "reach": 1.8, "windup": 0.75, "size": 1.55, "points": 500, "dodge": 0.0, "leap": 0.0},
 }
 
 var kind := "small"
@@ -59,7 +65,7 @@ func setup(k: String) -> void:
 	points = int(c.points)
 	dodge_chance = float(c.dodge) * float(d.aggr)
 	leap_chance = float(c.leap)
-	heavy = k == "big"
+	heavy = k == "big" or k == "magma"
 	flying = k == "jet"
 	hover_y = 2.3
 	attack_cd = randf_range(0.6, 1.4) / float(d.aggr)
@@ -203,7 +209,7 @@ func _tick(dt: float) -> void:
 
 func _do_attack() -> void:
 	var dm := dmg * float(Game.diff().enemy_dmg)
-	var launch := kind == "big"
+	var launch := kind == "big" or kind == "magma"
 	Fx.swoosh(level, chest() + Vector3(facing * 0.5, -0.2, 0.2), facing, Color("ffd0a0"), 0.6 * size)
 	level.hit_heroes(self, reach, dm, Vector3(facing * (8.0 if launch else 3.0), 6.0 if launch else 0.0, 0), launch)
 
@@ -263,6 +269,18 @@ func _think(dt: float) -> void:
 					token_t = 0.0
 					_start_special("boomerang")
 					return
+			"lava":
+				if dist > 3.0 and dist < 10.0 and level.take_token(self, true):
+					has_token = true
+					token_t = 0.0
+					_start_special("lavaball")
+					return
+			"magma":
+				if dist < 3.2 and absf(d.z) < 2.0 and randf() < 0.45 and level.take_token(self):
+					has_token = true
+					token_t = 0.0
+					_start_special("pound")
+					return
 			"jet":
 				if dist < 9.0 and level.take_token(self):
 					has_token = true
@@ -282,7 +300,7 @@ func _think(dt: float) -> void:
 
 	# 5. Ближний бой
 	var in_range := absf(d.x) < reach + 0.15 and absf(d.z) < 0.5
-	if kind != "bomber" and kind != "jet":
+	if kind != "bomber" and kind != "jet" and kind != "lava":
 		if in_range and attack_cd <= 0.0 and (has_token or level.take_token(self)):
 			has_token = true
 			token_t = 0.0
@@ -291,7 +309,7 @@ func _think(dt: float) -> void:
 
 	# 6. Куда идти: с жетоном — вплотную, без — кружим на дистанции и делаем обманки
 	var want: Vector3
-	if kind == "bomber":
+	if kind == "bomber" or kind == "lava":
 		var keep := 6.0
 		want = tp + Vector3(side * keep, 0, sin(anim_t * 0.9 + phase) * 2.0)
 	elif kind == "jet":
@@ -357,6 +375,33 @@ func _special(dt: float) -> void:
 					Sfx.play("whoosh", 0.2, -4.0)
 			if t > 0.8:
 				_finish_special()
+		"lavaball":
+			# черпает лаву из котла и бросает огненный шар туда, где окажется герой
+			if t > 0.5 and not _hit_done:
+				_hit_done = true
+				if target and is_instance_valid(target):
+					var tp := target.global_position + target.vel * 0.6
+					LavaHazard.spawn(level, "fireball", tp, {"from": global_position + Vector3(facing * 0.4, 1.8, 0),
+						"flight": 1.0, "radius": 1.5, "dmg": dmg})
+					Sfx.play("whoosh", 0.2, -4.0)
+			if t > 0.9:
+				_finish_special()
+		"pound":
+			# удар двумя кулаками в землю — огненное кольцо вокруг
+			if t < 0.05:
+				Fx.warn_circle(level, global_position, 2.5, 0.8)
+			if t > 0.8 and not _hit_done:
+				_hit_done = true
+				Fx.ring(level, global_position + Vector3(0, 0.05, 0), Color("ff7a1a"), 2.8, 0.5)
+				Fx.burst(level, global_position + Vector3(0, 0.3, 0), Color("ffb020"), 2.0, 0.35)
+				Fx.particles(level, global_position + Vector3(0, 0.3, 0), Color("ff8a20"), 18, 7.0, 0.6, 0.12)
+				Sfx.play("boom", 0.1, -3.0)
+				level.shake(0.3)
+				for h in level.heroes_in_radius(global_position, 2.5):
+					if h.on_ground():
+						h.take_hit(self, dmg * float(Game.diff().enemy_dmg), Vector3(sign(h.global_position.x - global_position.x + 0.01) * 8.0, 7.0, 0), true)
+			if t > 1.3:
+				_finish_special()
 		"boomerang":
 			if t > 0.3 and not _hit_done:
 				_hit_done = true
@@ -404,8 +449,10 @@ func pose_name() -> String:
 			return "idle"
 		S.SPECIAL:
 			match move:
-				"throw", "boomerang":
-					return "windup" if state_t < (0.45 if move == "throw" else 0.3) else "throw"
+				"throw", "boomerang", "lavaball":
+					return "windup" if state_t < (0.3 if move == "boomerang" else 0.45) else "throw"
+				"pound":
+					return "windup" if state_t < 0.8 else "slam"
 				"swoop":
 					return "jump"
 		S.JUMP:
@@ -427,5 +474,13 @@ func pose_progress() -> float:
 
 func _visuals(dt: float) -> void:
 	super._visuals(dt)
+	# языки пламени на огненных обезьянах дрожат
+	if parts.has("flames"):
+		for i in parts.flames.size():
+			var f: Node3D = parts.flames[i]
+			var k := 1.0 + 0.25 * sin(anim_t * 14.0 + i * 1.9) + randf() * 0.15
+			f.scale = Vector3(1.0, k, 1.0)
+	if kind in ["ember", "lava", "magma"] and level and state not in [S.DEAD] and randf() < dt * 6.0:
+		Fx.particles(level, global_position + Vector3(randf_range(-0.3, 0.3), 1.0 * size, 0), Color("ff8a20"), 1, 1.5, 0.6, 0.05, 3.0)
 	if flying and state not in [S.AIR, S.DOWN, S.DEAD] and level and int(anim_t * 20) % 3 == 0:
 		Fx.particles(level, global_position + Vector3(0, 0.6, 0), Color("ffa030"), 2, 2.0, 0.3, 0.07, -6.0)

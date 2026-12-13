@@ -1,93 +1,236 @@
 extends Node3D
-## Выбор героя. Каждый игрок нажимает A (или удар/прыжок на клавиатуре),
-## чтобы присоединиться, выбирает тобота стрелками и подтверждает.
+## Выбор героя. Внизу — сетка карточек со всеми тоботами (влезает сколько угодно героев),
+## наверху — две подставки: на каждой большой робот того, кого сейчас выбирает игрок,
+## и его машина рядом. Каждый игрок нажимает A (или J/K на клавиатуре), чтобы присоединиться,
+## выбирает стрелками (влево/вправо, вверх/вниз по рядам) и подтверждает.
 ## Двое игроков не могут взять одного и того же тобота.
 
+const STAND_X := [-3.3, 3.3]
+const PLAYER_COL := [Color("ff4a5a"), Color("4aa8ff")]
+const CARD := Vector2(104, 122)
+const GAP := 10.0
+const CAR_NAMES := {
+	"tractor": "Трактор", "suv": "Джип", "mini": "Мини", "sport": "Спорткар",
+	"minivan": "Минивэн", "lambo": "Суперкар", "cross": "Кроссовер", "heli": "Вертолёт",
+}
+
 var cam: Camera3D
-var robots: Array = []
 var slots: Array = []   # [{device, cursor, locked}]
+var stands: Array = []  # [{root, holder, car_holder, ring, cache: {hero_i: {...}}, shown, label3d}]
 var slot_labels: Array = []
-var rings: Array = []
+var cards: Array = []   # [{panel, frames: [Panel, Panel], ready: Label}]
+var cols := 8
 var start_t := -1.0
 var t := 0.0
-var name_labels: Array = []
 
 
 func _ready() -> void:
 	Stage.build_space(self)
 	Stage.build_platform(self, -14.0, 14.0)
 	cam = Camera3D.new()
-	cam.fov = 42.0
+	cam.fov = 40.0
 	add_child(cam)
 	cam.current = true
-	cam.position = Vector3(0, 2.8, 12.5)
-	cam.look_at(Vector3(0, 1.3, 0), Vector3.UP)
-	for i in Heroes.ORDER.size():
-		var root := Node3D.new()
-		add_child(root)
-		root.position = Vector3(-6.65 + i * 1.9, 0, 0)
-		var d := Heroes.data(Heroes.ORDER[i])
-		var robot := Node3D.new()
-		root.add_child(robot)
-		var parts := Models.build_robot(robot, d)
-		robot.scale = Vector3.ONE * float(d.size)
-		var car_root := Node3D.new()
-		root.add_child(car_root)
-		Models.build_car(car_root, d)
-		car_root.visible = false
-		car_root.rotation.y = 0.6
-		var pad := Models.cyl(root, 0.85, 0.12, Vector3(0, 0.06, 0), Models.mat(Color("4b5368"), 0.7, 0.3))
-		pad.name = "pad"
-		var nl := Label3D.new()
-		nl.text = String(d.name)
-		nl.font_size = 52
-		nl.pixel_size = 0.006
-		nl.outline_size = 14
-		nl.modulate = d.primary.lightened(0.25)
-		nl.position = Vector3(0, -0.45, 1.1)
-		nl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		root.add_child(nl)
-		name_labels.append(nl)
-		robots.append({"root": root, "robot": robot, "car": car_root, "parts": parts, "pose": "idle", "pose_t": 0.0})
+	cam.position = Vector3(0, 2.6, 11.8)
+	cam.look_at(Vector3(0, 1.55, 0), Vector3.UP)
 	for p in 2:
-		var r := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.86 + p * 0.12
-		tm.outer_radius = 0.96 + p * 0.12
-		r.mesh = tm
-		r.material_override = Models.glow(Color("ff4a5a") if p == 0 else Color("4aa8ff"), 3.0)
-		r.scale = Vector3(1, 0.3, 1)
-		r.visible = false
-		add_child(r)
-		rings.append(r)
+		stands.append(_make_stand(p))
+	_build_ui()
+	Sfx.music("music_title")
+	if OS.get_cmdline_user_args().has("--select-demo"):
+		# для проверки экрана: два игрока, первый уже выбрал
+		slots = [{"device": -10, "cursor": 2, "locked": true}, {"device": -11, "cursor": 6, "locked": false}]
+		_celebrate(0)
+	_refresh()
 
+
+# ------------------------------------------------------------------ ПОДСТАВКИ
+
+func _make_stand(p: int) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(STAND_X[p], 0, 0)
+	add_child(root)
+	Models.cyl(root, 1.25, 0.16, Vector3(0, 0.08, 0), Models.mat(Color("3a4054"), 0.8, 0.28))
+	Models.cyl(root, 1.05, 0.18, Vector3(0, 0.1, 0), Models.mat(Color("596179"), 0.7, 0.32))
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.2
+	tm.outer_radius = 1.3
+	ring.mesh = tm
+	ring.material_override = Models.glow(PLAYER_COL[p], 3.0)
+	ring.scale = Vector3(1, 0.4, 1)
+	ring.position.y = 0.17
+	root.add_child(ring)
+	var light := OmniLight3D.new()
+	light.light_color = PLAYER_COL[p].lightened(0.3)
+	light.light_energy = 1.2
+	light.omni_range = 4.0
+	light.position = Vector3(0, 0.6, 1.2)
+	root.add_child(light)
+	var holder := Node3D.new()
+	holder.position.y = 0.19
+	root.add_child(holder)
+	var car_holder := Node3D.new()
+	var side := -1.0 if p == 0 else 1.0
+	car_holder.position = Vector3(1.55 * side, 0.0, -2.0)
+	car_holder.rotation.y = 0.9 * side
+	car_holder.scale = Vector3.ONE * 0.8
+	root.add_child(car_holder)
+	var lbl := Label3D.new()
+	lbl.font_size = 64
+	lbl.pixel_size = 0.006
+	lbl.outline_size = 16
+	lbl.modulate = PLAYER_COL[p].lightened(0.2)
+	lbl.position = Vector3(0, 1.6, 0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	root.add_child(lbl)
+	return {"root": root, "holder": holder, "car_holder": car_holder, "ring": ring, "label": lbl,
+		"cache": {}, "shown": -1, "pose": "idle", "pose_t": 0.0}
+
+
+func _hero_view(st: Dictionary, i: int) -> Dictionary:
+	if st.cache.has(i):
+		return st.cache[i]
+	var d := Heroes.data(Heroes.ORDER[i])
+	var r := Node3D.new()
+	(st.holder as Node3D).add_child(r)
+	var parts := Models.build_robot(r, d)
+	r.scale = Vector3.ONE * float(d.size) * 1.22
+	var c := Node3D.new()
+	(st.car_holder as Node3D).add_child(c)
+	var car := Models.build_car(c, d)
+	var v := {"robot": r, "parts": parts, "car": c, "rotors": car.rotors}
+	st.cache[i] = v
+	return v
+
+
+func _show(p: int, i: int, pop: bool) -> void:
+	var st: Dictionary = stands[p]
+	if st.shown == i:
+		return
+	for k in st.cache:
+		st.cache[k].robot.visible = false
+		st.cache[k].car.visible = false
+	st.shown = i
+	if i < 0:
+		return
+	var v := _hero_view(st, i)
+	v.robot.visible = true
+	v.car.visible = true
+	st.pose = "idle"
+	if pop:
+		var r: Node3D = v.robot
+		var target := r.scale
+		r.scale = target * 0.6
+		create_tween().tween_property(r, "scale", target, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var c: Node3D = v.car
+		c.scale = Vector3.ONE * 0.5
+		create_tween().tween_property(c, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		Fx.burst(self, (st.root as Node3D).global_position + Vector3(0, 1.0, 0), Heroes.data(Heroes.ORDER[i]).primary, 1.2, 0.25)
+
+
+# ------------------------------------------------------------------ КАРТОЧКИ
+
+func _build_ui() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	var title := UiKit.label("ВЫБЕРИ ТОБОТА — УРОВЕНЬ %d" % Game.start_level, 56, Color("ffe14a"), 16)
+	var title := UiKit.label("ВЫБЕРИ ТОБОТА — УРОВЕНЬ %d" % Game.start_level, 52, Color("ffe14a"), 16)
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.size = Vector2(1000, 90)
-	title.position = Vector2(-500, 14)
+	title.size = Vector2(1000, 80)
+	title.position = Vector2(-500, 8)
 	ui.add_child(title)
+
+	var n := Heroes.ORDER.size()
+	var rows := int(ceil(n / 8.0))
+	cols = int(ceil(float(n) / rows))
+	var grid_w := cols * CARD.x + (cols - 1) * GAP
+	var grid := Control.new()
+	grid.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	grid.position = Vector2(-grid_w / 2.0, -46 - rows * (CARD.y + GAP))
+	ui.add_child(grid)
+	for i in n:
+		var d := Heroes.data(Heroes.ORDER[i])
+		var pos := Vector2((i % cols) * (CARD.x + GAP), (i / cols) * (CARD.y + GAP))
+		var panel := Panel.new()
+		panel.position = pos
+		panel.size = CARD
+		panel.pivot_offset = CARD / 2
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = d.primary
+		sb.set_corner_radius_all(12)
+		sb.shadow_color = Color(0, 0, 0, 0.5)
+		sb.shadow_size = 6
+		panel.add_theme_stylebox_override("panel", sb)
+		grid.add_child(panel)
+		var shine := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(6, 6), Vector2(CARD.x - 12, 30))
+		panel.add_child(shine)
+		var letter := UiKit.label(String(d.id), 60, d.eye if d.id != "T" else Color("1d3a12"), 8)
+		letter.position = Vector2(0, 4)
+		letter.size = Vector2(CARD.x, 80)
+		panel.add_child(letter)
+		var strip := Panel.new()
+		var ss := StyleBoxFlat.new()
+		ss.bg_color = Color(0.05, 0.04, 0.15, 0.82)
+		ss.corner_radius_bottom_left = 12
+		ss.corner_radius_bottom_right = 12
+		strip.add_theme_stylebox_override("panel", ss)
+		strip.position = Vector2(0, CARD.y - 34)
+		strip.size = Vector2(CARD.x, 34)
+		panel.add_child(strip)
+		var nm := UiKit.label(String(CAR_NAMES.get(String(d.car), "")), 16, Color.WHITE, 5)
+		nm.position = Vector2(0, CARD.y - 34)
+		nm.size = Vector2(CARD.x, 34)
+		panel.add_child(nm)
+		var frames: Array = []
+		for p in 2:
+			var f := Panel.new()
+			var fs := StyleBoxFlat.new()
+			fs.draw_center = false
+			fs.border_color = PLAYER_COL[p]
+			fs.set_border_width_all(6)
+			fs.set_corner_radius_all(16)
+			fs.expand_margin_left = 7.0
+			fs.expand_margin_right = 7.0
+			fs.expand_margin_top = 7.0
+			fs.expand_margin_bottom = 7.0
+			f.add_theme_stylebox_override("panel", fs)
+			f.size = CARD
+			f.visible = false
+			panel.add_child(f)
+			var tag := UiKit.label("%dИ" % (p + 1), 16, Color.WHITE, 5)
+			tag.position = Vector2(-4 if p == 0 else CARD.x - 30, -14)
+			tag.size = Vector2(34, 22)
+			f.add_child(tag)
+			frames.append(f)
+		var ready := UiKit.label("ГОТОВ!", 18, Color("ffe14a"), 6)
+		ready.position = Vector2(0, -42)
+		ready.size = Vector2(CARD.x, 24)
+		ready.visible = false
+		panel.add_child(ready)
+		cards.append({"panel": panel, "frames": frames, "ready": ready})
+
 	for p in 2:
-		var l := UiKit.label("", 24, Color.WHITE, 8)
+		var l := UiKit.label("", 20, Color.WHITE, 7)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.size = Vector2(600, 180)
+		l.size = Vector2(400, 200)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		if p == 0:
-			l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-			l.position = Vector2(20, -200)
+			l.position = Vector2(20, 84)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		else:
-			l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			l.position = Vector2(-620, -200)
+			l.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			l.position = Vector2(-420, 84)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		ui.add_child(l)
 		slot_labels.append(l)
-	var hint := UiKit.label("Влево/вправо — выбрать,  A — готов,  B — назад", 20, Color("8a96b8"), 6)
+	var hint := UiKit.label("Стрелки — выбрать,  A — готов,  B — назад", 20, Color("8a96b8"), 6)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.size = Vector2(1000, 30)
 	hint.position = Vector2(-500, -36)
 	ui.add_child(hint)
-	Sfx.music("music_title")
-	_refresh()
 
+
+# ------------------------------------------------------------------ УПРАВЛЕНИЕ
 
 func _slot_of(dev: int) -> int:
 	for i in slots.size():
@@ -103,6 +246,23 @@ func _taken(hero_i: int, except_slot: int) -> bool:
 	return false
 
 
+func _move(slot: Dictionary, dx: int, dy: int) -> void:
+	var n := Heroes.ORDER.size()
+	var c: int = slot.cursor
+	if dx != 0:
+		c = (c + dx + n) % n
+	if dy != 0:
+		var nc := c + dy * cols
+		if nc >= 0 and nc < n:
+			c = nc
+		elif dy > 0 and c / cols < (n - 1) / cols:
+			c = n - 1
+	if c != slot.cursor:
+		slot.cursor = c
+		Sfx.play("select", 0.0)
+		_refresh(true)
+
+
 func _physics_process(_dt: float) -> void:
 	for dev in Pads.devices():
 		var s := _slot_of(dev)
@@ -112,30 +272,31 @@ func _physics_process(_dt: float) -> void:
 				slots.append({"device": dev, "cursor": c, "locked": false})
 				Sfx.play("confirm", 0.0)
 				start_t = -1.0
-				_refresh()
+				_refresh(true)
 			elif Pads.just(dev, "back") and slots.is_empty():
 				Game.goto("title")
 			continue
 		var slot: Dictionary = slots[s]
 		if not slot.locked:
 			if Pads.just(dev, "left"):
-				slot.cursor = (slot.cursor + Heroes.ORDER.size() - 1) % Heroes.ORDER.size()
-				Sfx.play("select", 0.0)
-				_refresh()
+				_move(slot, -1, 0)
 			elif Pads.just(dev, "right"):
-				slot.cursor = (slot.cursor + 1) % Heroes.ORDER.size()
-				Sfx.play("select", 0.0)
-				_refresh()
+				_move(slot, 1, 0)
+			elif Pads.just(dev, "up"):
+				_move(slot, 0, -1)
+			elif Pads.just(dev, "down"):
+				_move(slot, 0, 1)
 			elif Pads.just(dev, "confirm") and not _taken(slot.cursor, s):
 				slot.locked = true
 				Sfx.play("transform", 0.0)
-				_celebrate(slot.cursor)
+				_celebrate(s)
 				_refresh()
 			elif Pads.just(dev, "back"):
 				slots.remove_at(s)
 				_refresh()
 		elif Pads.just(dev, "back"):
 			slot.locked = false
+			stands[s].pose = "idle"
 			start_t = -1.0
 			_refresh()
 	if start_t < 0.0 and not slots.is_empty() and slots.all(func(x): return x.locked):
@@ -149,59 +310,75 @@ func _physics_process(_dt: float) -> void:
 			Game.goto("level", {"level": Game.start_level})
 
 
-func _celebrate(i: int) -> void:
-	var r: Dictionary = robots[i]
-	r.pose = "transform"
-	r.pose_t = 0.0
-	Fx.burst(self, r.root.global_position + Vector3(0, 1.2, 0), Heroes.data(Heroes.ORDER[i]).secondary, 1.8, 0.4)
+func _celebrate(p: int) -> void:
+	var st: Dictionary = stands[p]
+	st.pose = "cheer"
+	st.pose_t = 0.0
+	var d := Heroes.data(Heroes.ORDER[slots[p].cursor])
+	Fx.burst(self, (st.root as Node3D).global_position + Vector3(0, 1.4, 0), d.secondary, 2.0, 0.4)
+	Fx.particles(self, (st.root as Node3D).global_position + Vector3(0, 1.4, 0), d.primary, 18, 6.0, 0.5, 0.1)
 
 
-func _refresh() -> void:
+func _refresh(pop: bool = false) -> void:
 	for p in 2:
 		var l: Label = slot_labels[p]
-		var col := Color("ff7a8a") if p == 0 else Color("7ab8ff")
-		l.add_theme_color_override("font_color", col)
+		l.add_theme_color_override("font_color", Color("ffb0ba") if p == 0 else Color("b0d4ff"))
+		var st: Dictionary = stands[p]
 		if p >= slots.size():
-			l.text = "%d ИГРОК\nНажми A на джойстике\n(или J/K на клавиатуре)" % (p + 1) if p == 0 or slots.size() == 1 else ""
-			if p == 1 and slots.size() == 1:
-				l.text = "2 ИГРОК\nНажми A на втором джойстике,\nчтобы играть вдвоём"
-			rings[p].visible = false
+			if p == 0:
+				l.text = "1 ИГРОК\nНажми A на джойстике\n(или J/K на клавиатуре)"
+				_show(0, 0, false)
+				st.label.text = "?"
+			else:
+				l.text = "2 ИГРОК\nНажми A на втором джойстике,\nчтобы играть вдвоём" if slots.size() == 1 else ""
+				_show(1, -1, false)
+				st.label.text = "2 ИГРОК\nжми A" if slots.size() == 1 else ""
 			continue
 		var sl: Dictionary = slots[p]
 		var d := Heroes.data(Heroes.ORDER[sl.cursor])
 		var status := "ГОТОВ!" if sl.locked else ("Занят другим игроком!" if _taken(sl.cursor, p) else "Нажми A, чтобы выбрать")
-		l.text = "%d ИГРОК (%s): %s\n%s\nСуперудар «%s»: %s\n%s" % [p + 1, Pads.device_name(sl.device), d.name, d.desc, d.super_name, d.super_desc, status]
-		rings[p].visible = true
-		rings[p].position = (robots[sl.cursor].root as Node3D).position + Vector3(0, 0.15 + p * 0.03, 0)
+		l.text = "%d ИГРОК (%s)\n%s — %s\nСуперудар «%s»: %s\n%s" % [p + 1, Pads.device_name(sl.device), d.name, d.desc, d.super_name, d.super_desc, status]
+		_show(p, sl.cursor, pop)
+		st.label.text = ""
+	for i in cards.size():
+		var c: Dictionary = cards[i]
+		var any_here := false
+		var locked_here := false
+		for p in 2:
+			var on: bool = p < slots.size() and slots[p].cursor == i
+			(c.frames[p] as Panel).visible = on
+			if on:
+				any_here = true
+				if slots[p].locked:
+					locked_here = true
+		(c.ready as Label).visible = locked_here
+		var pn: Panel = c.panel
+		pn.scale = Vector2.ONE * (1.1 if any_here else 1.0)
+		pn.modulate = Color.WHITE if any_here or slots.is_empty() else Color(0.75, 0.75, 0.82)
+		pn.z_index = 1 if any_here else 0
 
 
 func _process(dt: float) -> void:
 	t += dt
-	for i in robots.size():
-		var r: Dictionary = robots[i]
-		var chosen := false
-		for sl in slots:
-			if sl.cursor == i:
-				chosen = true
-		r.pose_t += dt
-		if r.pose == "transform":
-			# Показываем превращение: робот -> машина -> робот
-			var show_car: bool = r.pose_t > 0.2 and r.pose_t < 1.0
-			r.robot.visible = not show_car
-			r.car.visible = show_car
-			if r.pose_t > 1.0:
-				r.pose = "cheer"
-		var pn := "cheer" if r.pose == "cheer" else ("idle" if not chosen else "walk")
-		if chosen and r.pose != "cheer":
-			pn = "idle"
-		Models.pose(r.parts, pn, t * (1.0 if not chosen else 1.6) + i, 0.0)
-		var target_yaw := 0.0 if not chosen else sin(t * 1.5) * 0.4
-		(r.robot as Node3D).rotation.y = lerp_angle((r.robot as Node3D).rotation.y, target_yaw, dt * 5.0)
-		var sc := 1.0 if not chosen else 1.0 + 0.04 * sin(t * 6.0)
-		(r.root as Node3D).scale = Vector3.ONE * sc
-		var locked_here := false
-		for sl in slots:
-			if sl.cursor == i and sl.locked:
-				locked_here = true
-		if not locked_here and r.pose == "cheer":
-			r.pose = "idle"
+	for p in 2:
+		var st: Dictionary = stands[p]
+		if st.shown < 0:
+			continue
+		var v: Dictionary = st.cache[st.shown]
+		st.pose_t += dt
+		var pn: String = st.pose
+		Models.pose(v.parts, pn, t + p * 0.7, 0.0)
+		var r: Node3D = v.robot
+		var base_yaw := 0.35 if p == 0 else -0.35
+		r.rotation.y = base_yaw + sin(t * 0.7 + p) * 0.45
+		for rt in v.rotors:
+			(rt as Node3D).rotate_y(dt * 25.0)
+		(st.ring as Node3D).rotation.y += dt * 0.8
+	var pulse := 1.0 + 0.05 * sin(t * 6.0)
+	for i in cards.size():
+		for p in 2:
+			var f: Panel = cards[i].frames[p]
+			if f.visible:
+				f.modulate.a = 0.75 + 0.25 * sin(t * 8.0 + p * 1.5)
+		if (cards[i].frames[0] as Panel).visible or (cards[i].frames[1] as Panel).visible:
+			(cards[i].panel as Panel).scale = Vector2.ONE * 1.1 * pulse / 1.05

@@ -64,8 +64,21 @@ static func make_sun(parent: Node3D, rot: Vector3, energy: float, color: Color) 
 	return sun
 
 
-static func build_space(parent: Node3D) -> void:
+## Глубокий космос: небо с туманностями, газовый гигант с кольцами и атмосферой,
+## луна, яркие далёкие звёзды и пояс астероидов на среднем плане.
+## Возвращает {"far": ..., "mid": ...} — уровень двигает их медленнее камеры (параллакс).
+static func build_space(parent: Node3D) -> Dictionary:
 	var env := make_env(Color("070a1c"), Color("8090c0"), 0.5, Color("1a2a6a"), Color("6a4ab0"))
+	env.background_mode = Environment.BG_SKY
+	env.sky = space_sky({})
+	env.fog_enabled = true
+	env.fog_light_color = Color("1c2458")
+	env.fog_density = 0.0045
+	env.fog_sky_affect = 0.0
+	env.ssr_enabled = true   # блестящий пол отражает роботов (на слабом режиме само выключится)
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -80,64 +93,155 @@ static func build_space(parent: Node3D) -> void:
 	rim.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(rim)
 
-	_stars(parent)
+	var far := Node3D.new()
+	far.name = "far"
+	parent.add_child(far)
+	# Газовый гигант справа внизу, наполовину ушёл за край
+	var light := Vector3(-0.75, 0.42, 0.5)
+	build_planet(far, Vector3(62, -52, -200), 60.0, {
+		"c1": Color("1e3c9a"), "c2": Color("6ea8f2"), "c3": Color("d58cf0"), "atmo": Color("6ab8ff"),
+		"light": light, "ring": true,
+	})
+	# Маленькая каменная луна слева вверху
+	build_planet(far, Vector3(-62, -6, -170), 7.0, {
+		"c1": Color("4a4658"), "c2": Color("9c98ac"), "c3": Color("6c687c"), "atmo": Color("9ab0ff"),
+		"light": light, "band_freq": 5.0, "halo": 0.5,
+	})
+	# Яркие далёкие звёзды
+	star_glow(far, Vector3(-100, -14, -200), 18.0, Color("a8c8ff"), 1.6)
+	star_glow(far, Vector3(10, -6, -230), 9.0, Color("ffd2a0"), 1.3)
+	star_glow(far, Vector3(-28, -48, -230), 6.0, Color("c8a8ff"), 1.2)
 
-	# Большая планета и луна вдалеке.
-	var planet := Models.sph(parent, 26.0, Vector3(40, -6, -95), _planet_mat(Color("3a6fd8"), Color("8a4fd0")))
-	planet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 33.0
-	tm.outer_radius = 40.0
-	ring.mesh = tm
-	ring.material_override = Models.glow(Color(0.8, 0.7, 1.0, 0.35), 0.8)
-	ring.position = planet.position
-	ring.rotation = Vector3(0.35, 0, 0.25)
-	ring.scale = Vector3(1, 0.05, 1)
-	parent.add_child(ring)
-	var moon := Models.sph(parent, 5.0, Vector3(-30, 22, -80), _planet_mat(Color("c8c4d8"), Color("8a86a0")))
-	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-static func _planet_mat(a: Color, b: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	var g := Gradient.new()
-	g.set_color(0, a)
-	g.set_color(1, b)
-	var nt := NoiseTexture2D.new()
-	nt.noise = FastNoiseLite.new()
-	nt.color_ramp = g
-	nt.width = 256
-	nt.height = 128
-	m.albedo_texture = nt
-	m.emission_enabled = true
-	m.emission = a
-	m.emission_energy_multiplier = 0.25
-	return m
+	var mid := Node3D.new()
+	mid.name = "mid"
+	parent.add_child(mid)
+	asteroids(mid, 90, Vector2(-110, 130), Vector2(-50, -120), 7)
+	return {"far": far, "mid": mid}
 
 
-static func _stars(parent: Node3D) -> void:
+## Небо-шейдер для космоса. opts может поменять цвета туманностей.
+static func space_sky(opts: Dictionary) -> Sky:
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/space_sky.gdshader")
+	for k in opts:
+		sm.set_shader_parameter(k, opts[k])
+	var sky := Sky.new()
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	return sky
+
+
+static func build_planet(parent: Node3D, pos: Vector3, radius: float, o: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = 96
+	sm.rings = 48
+	var body := MeshInstance3D.new()
+	body.mesh = sm
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/planet.gdshader")
+	for k in ["c1", "c2", "c3", "atmo"]:
+		m.set_shader_parameter(k, o[k])
+	m.set_shader_parameter("light_dir", o.light)
+	m.set_shader_parameter("band_freq", float(o.get("band_freq", 16.0)))
+	body.material_override = m
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.rotation = Vector3(0.15, 0, -0.25)
+	root.add_child(body)
+	var halo := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = radius * 1.1
+	hm.height = radius * 2.2
+	hm.radial_segments = 64
+	hm.rings = 32
+	halo.mesh = hm
+	var h := ShaderMaterial.new()
+	h.shader = load("res://shaders/planet_halo.gdshader")
+	h.set_shader_parameter("atmo", o.atmo)
+	h.set_shader_parameter("light_dir", o.light)
+	h.set_shader_parameter("energy", 1.4 * float(o.get("halo", 1.0)))
+	halo.material_override = h
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
+	if o.get("ring", false):
+		var ring := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(radius * 4.0, radius * 4.0)
+		ring.mesh = pm
+		var r := ShaderMaterial.new()
+		r.shader = load("res://shaders/planet_ring.gdshader")
+		ring.material_override = r
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.rotation = Vector3(0.09, 0.0, -0.2)
+		root.add_child(ring)
+	return root
+
+
+static func star_glow(parent: Node3D, pos: Vector3, size: float, c: Color, energy: float) -> void:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	q.mesh = qm
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/star_glow.gdshader")
+	m.set_shader_parameter("color", c)
+	m.set_shader_parameter("energy", energy)
+	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.position = pos
+	parent.add_child(q)
+
+
+## Пояс астероидов: камни неправильной формы, медленно вращаются.
+static func asteroids(parent: Node3D, count: int, xr: Vector2, zr: Vector2, seed_v: int) -> void:
+	var rock := SphereMesh.new()
+	rock.radius = 1.0
+	rock.height = 2.0
+	rock.radial_segments = 9
+	rock.rings = 6
+	# неровная поверхность: сдвигаем вершины шумом
+	var arr := rock.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var fn := FastNoiseLite.new()
+	fn.frequency = 1.3
+	for i in verts.size():
+		var v := verts[i]
+		verts[i] = v * (1.0 + fn.get_noise_3dv(v * 1.7) * 0.45)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.deindex()
+	st.generate_normals()
+	var mesh := st.commit()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var sm := SphereMesh.new()
-	sm.radius = 0.12
-	sm.height = 0.24
-	sm.radial_segments = 4
-	sm.rings = 2
-	mm.mesh = sm
-	mm.instance_count = 1400
+	mm.mesh = mesh
+	mm.instance_count = count
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in mm.instance_count:
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 1), rng.randf_range(-1, 0.15)).normalized()
-		var pos := dir * rng.randf_range(70, 120) + Vector3(60, 0, 0)
-		var s := rng.randf_range(0.5, 2.2)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), pos))
+	rng.seed = seed_v
+	for i in count:
+		var x := rng.randf_range(xr.x, xr.y)
+		var z := rng.randf_range(zr.y, zr.x)
+		var y := rng.randf_range(-40.0, -4.0) + x * 0.04
+		var s := rng.randf_range(0.3, 1.6) * (1.0 if rng.randf() > 0.1 else 2.0)
+		var b := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU))
+		b = b.scaled(Vector3(s * rng.randf_range(0.7, 1.3), s * rng.randf_range(0.6, 1.0), s))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(x, y, z)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = Models.glow(Color("ffffff"), 2.0)
+	mmi.material_override = Models.mat(Color("4a4652"), 0.1, 0.9)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mmi)
+	var tw := parent.create_tween().set_loops()
+	tw.tween_property(mmi, "rotation:x", 0.03, 30.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(mmi, "rotation:x", -0.03, 30.0).set_trans(Tween.TRANS_SINE)
 
 
 ## Длинная металлическая платформа от x0 до x1.
@@ -186,6 +290,234 @@ static func build_platform(parent: Node3D, x0: float, x1: float) -> void:
 		i += 1
 
 
+# ---------------------------------------------------------------- УРОВЕНЬ 3
+
+## Огненная планета: красное небо, раскалённое солнце, лавовое море, вулканы, летящие искры.
+static func build_fire_env(parent: Node3D) -> Dictionary:
+	var env := make_env(Color("1a0604"), Color("c07050"), 0.55, Color("3a0a06"), Color("c0401a"))
+	env.background_mode = Environment.BG_SKY
+	env.sky = space_sky({
+		"neb_a": Color("a0200a"), "neb_b": Color("e06a10"), "neb_c": Color("6a0a2a"),
+		"deep": Color("140302"), "nebula_power": 1.4,
+		"refl_top": Color("3a0a06"), "refl_horizon": Color("c0401a"), "refl_energy": 0.6,
+	})
+	env.fog_enabled = true
+	env.fog_light_color = Color("5a1a0a")
+	env.fog_density = 0.006
+	env.fog_sky_affect = 0.0
+	env.glow_intensity = 0.75
+	env.glow_bloom = 0.1
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	make_sun(parent, Vector3(deg_to_rad(-50), deg_to_rad(-35), 0), 1.25, Color("ffc090"))
+	# снизу подсвечивает лава
+	var under := DirectionalLight3D.new()
+	under.rotation = Vector3(deg_to_rad(60), deg_to_rad(10), 0)
+	under.light_energy = 0.55
+	under.light_color = Color("ff6a20")
+	under.light_specular = 0.2
+	under.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	parent.add_child(under)
+
+	var far := Node3D.new()
+	far.name = "far"
+	parent.add_child(far)
+	# огромное красное солнце
+	star_glow(far, Vector3(-40, -4, -240), 90.0, Color("ff5a1a"), 1.6)
+	star_glow(far, Vector3(-40, -4, -238), 30.0, Color("ffd080"), 1.4)
+	# вулканы на горизонте
+	var rock := Models.mat(Color("2a1a18"), 0.05, 0.9)
+	for i in 6:
+		var x := -120.0 + i * 52.0 + (i % 2) * 14.0
+		var h := 26.0 + (i * 37 % 5) * 5.0
+		var z := -150.0 - (i % 3) * 25.0
+		volcano(far, Vector3(x, -30.0, z), h, rock)
+
+	var mid := Node3D.new()
+	mid.name = "mid"
+	parent.add_child(mid)
+	# скалы-шпили посреди лавового моря
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var spire := Models.mat(Color("241614"), 0.1, 0.85)
+	for i in 26:
+		var x := rng.randf_range(-90.0, 150.0)
+		var z := rng.randf_range(-70.0, -22.0)
+		var h := rng.randf_range(4.0, 16.0)
+		var c := Models.cyl(mid, rng.randf_range(1.0, 2.6), h, Vector3(x, -2.0 + h * 0.5, z), spire, Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15)), rng.randf_range(0.1, 0.6))
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"far": far, "mid": mid}
+
+
+static func volcano(parent: Node3D, pos: Vector3, h: float, rock: Material) -> void:
+	var c := Models.cyl(parent, h * 0.9, h, pos + Vector3(0, h * 0.5, 0), rock, Vector3.ZERO, h * 0.12)
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# раскалённый кратер и лава, стекающая по склону
+	var top := pos + Vector3(0, h, 0)
+	var lava := lava_mat(0.6, 4.0)
+	var crater := Models.cyl(parent, h * 0.12, 0.6, top, lava)
+	crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	star_glow(parent, top + Vector3(0, 2.0, 0), h * 0.9, Color("ff6a1a"), 1.2)
+	for k in 3:
+		var a := -0.6 + k * 0.6
+		var stream := Models.box(parent, Vector3(h * 0.08, h * 0.75, 0.3), top + Vector3(sin(a) * h * 0.38, -h * 0.4, h * 0.38), lava, Vector3(-0.75, a, 0))
+		stream.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# дым над вулканом
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 24
+	smoke.lifetime = 8.0
+	smoke.preprocess = 8.0
+	smoke.position = top + Vector3(0, 2.0, 0)
+	smoke.direction = Vector3(0.3, 1, 0)
+	smoke.spread = 12.0
+	smoke.initial_velocity_min = 2.0
+	smoke.initial_velocity_max = 4.0
+	smoke.gravity = Vector3(0.6, 0.4, 0)
+	smoke.scale_amount_min = 6.0
+	smoke.scale_amount_max = 12.0
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1, 1)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.vertex_color_use_as_albedo = true
+	sm.albedo_texture = _soft_dot()
+	sm.disable_fog = true
+	qm.material = sm
+	smoke.mesh = qm
+	var g := Gradient.new()
+	g.set_color(0, Color(0.9, 0.35, 0.1, 0.5))
+	g.add_point(0.3, Color(0.25, 0.12, 0.1, 0.45))
+	g.set_color(g.get_point_count() - 1, Color(0.1, 0.06, 0.06, 0.0))
+	smoke.color_ramp = g
+	parent.add_child(smoke)
+
+
+static func _soft_dot() -> Texture2D:
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	gt.gradient = g
+	gt.width = 64
+	gt.height = 64
+	return gt
+
+
+static func lava_mat(scale: float, heat: float) -> ShaderMaterial:
+	var key := "lava|%s|%s" % [scale, heat]
+	if Models._mat_cache.has(key):
+		return Models._mat_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/lava.gdshader")
+	m.set_shader_parameter("scale", scale)
+	m.set_shader_parameter("heat", heat)
+	Models._mat_cache[key] = m
+	return m
+
+
+## Базальтовая площадка над лавой: каменные плиты с раскалёнными швами,
+## впереди и сзади — течёт лава, по краям обсидиановые глыбы и летят искры.
+static func build_fire_ground(parent: Node3D, x0: float, x1: float) -> void:
+	var w := PLATFORM_HALF_WIDTH * 2.0
+	var basalt_a := Models.mat(Color("3a2c2a"), 0.15, 0.7)
+	var basalt_b := Models.mat(Color("30242a"), 0.15, 0.75)
+	var obsidian := Models.mat(Color("16101a"), 0.5, 0.12)
+	var lava := lava_mat(0.35, 3.2)
+	var seam := lava_mat(1.2, 4.0)
+	var x := x0
+	var i := 0
+	while x < x1:
+		var len := 4.0
+		Models.box(parent, Vector3(len - 0.12, 0.5, w), Vector3(x + len / 2, -0.25, 0), basalt_a if i % 2 == 0 else basalt_b)
+		# светящийся шов между плитами
+		Models.box(parent, Vector3(0.14, 0.45, w), Vector3(x + 0.0, -0.26, 0), seam)
+		# трещины на плите
+		if i % 2 == 1:
+			Models.box(parent, Vector3(len * 0.5, 0.02, 0.08), Vector3(x + len * 0.5, 0.005, randf_range(-2.0, 2.0)), seam, Vector3(0, randf_range(-0.5, 0.5), 0))
+		# передний и задний бортики из обсидиана
+		Models.box(parent, Vector3(len, 0.35, 0.4), Vector3(x + len / 2, -0.1, PLATFORM_HALF_WIDTH + 0.2), obsidian, Vector3.ZERO, 0.08)
+		Models.box(parent, Vector3(len, 0.7, 0.5), Vector3(x + len / 2, 0.0, -PLATFORM_HALF_WIDTH - 0.25), obsidian, Vector3.ZERO, 0.1)
+		# опоры из застывшей лавы под площадкой
+		Models.cyl(parent, 1.2, 3.0, Vector3(x + len / 2, -2.0, 0), basalt_b, Vector3.ZERO, 0.8)
+		# декор позади: глыбы, кристаллы, огненные чаши
+		match i % 4:
+			0:
+				Models.box(parent, Vector3(2.2, 2.6, 1.6), Vector3(x + 1.5, 1.0, -PLATFORM_HALF_WIDTH - 1.6), obsidian, Vector3(0.1, 0.4, 0.15), 0.3)
+			1:
+				for k in 3:
+					Models.cyl(parent, 0.22, 1.4 + k * 0.6, Vector3(x + 1.0 + k * 0.5, 0.6 + k * 0.3, -PLATFORM_HALF_WIDTH - 1.1), Models.glow(Color("ff5a10"), 2.2), Vector3(0.2 - k * 0.2, 0, 0.3 - k * 0.3), 0.0)
+			2:
+				Models.cyl(parent, 0.5, 1.2, Vector3(x + 2.0, 0.6, -PLATFORM_HALF_WIDTH - 1.0), obsidian, Vector3.ZERO, 0.7)
+				var bowl := Models.cyl(parent, 0.55, 0.2, Vector3(x + 2.0, 1.25, -PLATFORM_HALF_WIDTH - 1.0), lava)
+				bowl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var l := OmniLight3D.new()
+				l.light_color = Color("ff7a2a")
+				l.light_energy = 2.0
+				l.omni_range = 6.0
+				l.position = Vector3(x + 2.0, 2.0, -PLATFORM_HALF_WIDTH - 1.0)
+				parent.add_child(l)
+		x += len
+		i += 1
+	# лавовые реки впереди и позади площадки
+	var front := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(x1 - x0 + 80.0, 16.0)
+	pm.subdivide_width = 0
+	front.mesh = pm
+	front.material_override = lava
+	front.position = Vector3((x0 + x1) / 2.0, -0.9, PLATFORM_HALF_WIDTH + 8.0)
+	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(front)
+	var back := MeshInstance3D.new()
+	var pm2 := PlaneMesh.new()
+	pm2.size = Vector2(x1 - x0 + 260.0, 140.0)
+	back.mesh = pm2
+	back.material_override = lava_mat(0.12, 2.6)
+	back.position = Vector3((x0 + x1) / 2.0, -2.0, -PLATFORM_HALF_WIDTH - 70.0)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(back)
+	# искры и пепел в воздухе
+	var sparks := CPUParticles3D.new()
+	sparks.amount = 260
+	sparks.lifetime = 5.0
+	sparks.preprocess = 5.0
+	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sparks.emission_box_extents = Vector3((x1 - x0) / 2.0, 0.5, 7.0)
+	sparks.position = Vector3((x0 + x1) / 2.0, -0.5, -4.0)
+	sparks.direction = Vector3(0.2, 1, 0)
+	sparks.spread = 25.0
+	sparks.initial_velocity_min = 1.0
+	sparks.initial_velocity_max = 2.5
+	sparks.gravity = Vector3(0.3, 0.2, 0)
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.0
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.09, 0.09)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.vertex_color_use_as_albedo = true
+	sm.albedo_texture = _soft_dot()
+	qm.material = sm
+	sparks.mesh = qm
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.8, 0.3, 1.0))
+	g.add_point(0.5, Color(1.0, 0.4, 0.1, 0.9))
+	g.set_color(g.get_point_count() - 1, Color(0.6, 0.1, 0.05, 0.0))
+	sparks.color_ramp = g
+	parent.add_child(sparks)
+
+
 # ---------------------------------------------------------------- УРОВЕНЬ 2
 
 ## Свет и фон для шахты на астероиде: тёплый оранжево-фиолетовый.
@@ -194,6 +526,12 @@ static func build_mine_env(parent: Node3D) -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("3a2040")
 	env.fog_density = 0.008
+	env.fog_sky_affect = 0.0
+	env.background_mode = Environment.BG_SKY
+	env.sky = space_sky({
+		"neb_a": Color("8a2a4a"), "neb_b": Color("c06a2a"), "neb_c": Color("6a3ac0"),
+		"refl_top": Color("3a1a4a"), "refl_horizon": Color("a0603a"), "nebula_power": 0.9,
+	})
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -205,7 +543,6 @@ static func build_mine_env(parent: Node3D) -> void:
 	rim.light_specular = 0.25
 	rim.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(rim)
-	_stars(parent)
 
 
 ## Коридор шахты: решётчатый пол, стены с трубами, лампы.

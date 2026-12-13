@@ -4,3 +4,6 @@
 export/
 *.translation
 .DS_Store
+
+# текстуры, которые Godot сам достаёт из .glb при импорте
+assets/models/**/*_Image_*

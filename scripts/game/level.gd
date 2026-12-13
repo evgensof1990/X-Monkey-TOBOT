@@ -7,6 +7,7 @@ extends Node3D
 const HeroScript := preload("res://scripts/game/hero.gd")
 const MonkeyScript := preload("res://scripts/game/monkey.gd")
 const BossScript := preload("res://scripts/game/boss.gd")
+const MagmaBossScript := preload("res://scripts/game/magma_boss.gd")
 const WalkerScript := preload("res://scripts/game/walker.gd")
 const GunshipScript := preload("res://scripts/game/gunship.gd")
 const GiantScript := preload("res://scripts/game/giant.gd")
@@ -47,6 +48,19 @@ const LEVELS := {
 		"hover_len": 210.0,
 		"hover_waves": [[3.0, ["jet", "jet"]], [11.0, ["jet", "jet"]], [19.0, ["jet", "jet", "jet"]]],
 	},
+	3: {
+		"name": "УРОВЕНЬ 3\nОГНЕННАЯ ПЛАНЕТА",
+		"end": 132.0, "boss_x": 118.0,
+		"waves": [
+			{"x": 12.0, "groups": [[0.0, ["ember", "ember"]], [3.0, ["ember", "small", "ember"]]]},
+			{"x": 32.0, "groups": [[0.0, ["lava", "ember"]], [3.5, ["ember", "ember"]], [7.0, ["big"]]]},
+			{"x": 54.0, "groups": [[0.0, ["magma"]], [4.0, ["ember", "lava"]]]},
+			{"x": 76.0, "groups": [[0.0, ["lava", "lava", "ember"]], [4.0, ["ninja", "ember"]], [8.0, ["ember", "ember"]]]},
+			{"x": 98.0, "groups": [[0.0, ["magma", "ember"]], [4.5, ["lava", "magma"]]]},
+		],
+		"crates": [44.0, 68.0, 92.0],
+		"geysers": true,
+	},
 }
 
 var level_id := 1
@@ -55,6 +69,7 @@ var heroes: Array = []
 var enemies: Array = []
 var items: Array = []
 var cam: Camera3D
+var space := {}   # дальний и средний план космоса (параллакс)
 var cam_x := 0.0
 var cam_lock := false
 var lock_x := 0.0
@@ -91,6 +106,7 @@ var hover_t := 0.0
 var hover_start_x := 0.0
 var obstacles: Array = []
 var scroll := 0.0           # скорость полёта (камера едет сама) — её добавляем к скорости героев
+var geyser_t := 5.0          # таймер лавовых гейзеров (уровень 3)
 var highway: Array = []     # куски дороги, которые переставляются вперёд (дорога бесконечная)
 
 
@@ -105,9 +121,12 @@ func _ready() -> void:
 	cfg = LEVELS[level_id]
 	continues_left = int(Game.diff().continues)
 	if level_id == 1:
-		Stage.build_space(self)
+		space = Stage.build_space(self)
 		Stage.build_platform(self, -12.0, float(cfg.end) + 14.0)
 		_build_end_gate(float(cfg.end))
+	elif level_id == 3:
+		space = Stage.build_fire_env(self)
+		Stage.build_fire_ground(self, -12.0, float(cfg.end) + 14.0)
 	else:
 		Stage.build_mine_env(self)
 		Stage.build_mine(self, 10.0, float(cfg.hangar_x) + 10.0)
@@ -153,10 +172,12 @@ func _ready() -> void:
 		group = 0
 		group_t = 0.0
 		Sfx.music("music_level2")
+	elif level_id == 3:
+		Sfx.music("music_level3")
 	else:
 		Sfx.music("music_level")
 	if start_at_boss:
-		if level_id == 1:
+		if level_id != 2:
 			wave = cfg.waves.size() - 1
 			cam_x = float(cfg.boss_x) - 0.5
 			phase = "walk"
@@ -275,7 +296,7 @@ func _walk_phase() -> void:
 	var next_x: float
 	if wave + 1 < cfg.waves.size():
 		next_x = cfg.waves[wave + 1].x
-	elif level_id == 1:
+	elif level_id != 2:
 		next_x = cfg.boss_x
 	else:
 		next_x = float(cfg.hangar_x) - 2.0
@@ -284,7 +305,7 @@ func _walk_phase() -> void:
 		cam_x = next_x
 		if wave + 1 < cfg.waves.size():
 			_start_wave(wave + 1)
-		elif level_id == 1:
+		elif level_id != 2:
 			_start_boss()
 		else:
 			_start_hover()
@@ -310,6 +331,7 @@ func _spawn_group(kinds: Array) -> void:
 
 func _fight_phase(dt: float) -> void:
 	group_t += dt
+	_geyser_tick(dt)
 	var groups: Array = cfg.waves[wave].groups
 	if group < groups.size():
 		var g: Array = groups[group]
@@ -322,6 +344,23 @@ func _fight_phase(dt: float) -> void:
 		cam_lock = false
 		hud.show_go()
 		Sfx.play("win", 0.0, -6.0)
+
+
+## На огненной планете во время драки из пола иногда бьют лавовые гейзеры —
+## перед ними появляется светящийся круг, есть время отбежать.
+func _geyser_tick(dt: float) -> void:
+	if not cfg.get("geysers", false):
+		return
+	geyser_t -= dt
+	if geyser_t > 0.0:
+		return
+	geyser_t = randf_range(4.5, 7.5) / maxf(0.6, float(Game.diff().enemy_dmg))
+	var alive := _alive_heroes()
+	var at := Vector3(cam_x + randf_range(-6.0, 6.0), 0, randf_range(-3.0, 3.0))
+	if not alive.is_empty() and randf() < 0.5:
+		var h: Node3D = alive.pick_random()
+		at = Vector3(h.global_position.x + randf_range(-1.5, 1.5), 0, h.global_position.z + randf_range(-1.0, 1.0))
+	LavaHazard.spawn(self, "geyser", at, {"dmg": 9.0})
 
 
 # ------------------------------------------------------------------ ЛИФТ
@@ -511,7 +550,7 @@ func _start_boss() -> void:
 	cam_lock = true
 	lock_x = cfg.boss_x
 	Sfx.music("music_boss")
-	var b: BossMonkey = BossScript.new()
+	var b: BossMonkey = (MagmaBossScript if level_id == 3 else BossScript).new()
 	b.setup("boss")
 	b.level = self
 	b.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -522,8 +561,9 @@ func _start_boss() -> void:
 	boss = b
 	b.set_state(Fighter.S.AIR)
 	b.vel = Vector3(0, -5, 0)
-	hud.banner("БОСС\nКОРОЛЬ МАРТЫШЕК", 2.5)
-	hud.show_boss(b, "КОРОЛЬ МАРТЫШЕК")
+	var bname := "ЛАВОВЫЙ ВЛАДЫКА" if level_id == 3 else "КОРОЛЬ МАРТЫШЕК"
+	hud.banner("БОСС\n" + bname, 2.5)
+	hud.show_boss(b, bname)
 	get_tree().create_timer(2.2).timeout.connect(func():
 		if is_instance_valid(b):
 			b.intro = false
@@ -564,9 +604,9 @@ func spawn_monkey(kind: String, at: Vector3 = Vector3.INF) -> Monkey:
 	return m
 
 
-func boss_summon(n: int) -> void:
+func boss_summon(n: int, kind: String = "small") -> void:
 	for i in n:
-		var m := spawn_monkey("small", Vector3(cam_x + (VIEW_HALF + 2.0) * (1 if i % 2 == 0 else -1), 0, randf_range(-3, 3)))
+		var m := spawn_monkey(kind, Vector3(cam_x + (VIEW_HALF + 2.0) * (1 if i % 2 == 0 else -1), 0, randf_range(-3, 3)))
 		m.entering = 2.5
 
 
@@ -724,6 +764,9 @@ func _update_camera(dt: float) -> void:
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp * (shake_t / 0.3)
 	cam.look_at(Vector3(cam.position.x, 1.1, -0.8) + off * 0.4, Vector3.UP)
 	cam.position += off * 0.25
+	if space.has("far"):
+		(space.far as Node3D).position.x = cam.position.x * 0.96
+		(space.mid as Node3D).position.x = cam.position.x * 0.55
 
 
 func shake(amount: float) -> void:

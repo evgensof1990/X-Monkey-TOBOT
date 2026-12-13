@@ -1,7 +1,7 @@
 extends Node3D
 ## Заставка: название игры, четыре героя на платформе и главное меню.
 
-const ITEMS := ["ИГРАТЬ", "УРОВЕНЬ 2", "НАСТРОЙКИ", "ВЫХОД"]
+const ITEMS := ["ИГРАТЬ", "УРОВЕНЬ 2", "УРОВЕНЬ 3", "НАСТРОЙКИ", "ВЫХОД"]
 
 var cam: Camera3D
 var robots: Array = []
@@ -95,6 +95,9 @@ func _physics_process(_dt: float) -> void:
 				Game.start_level = 2
 				Game.goto("select")
 			2:
-				Game.goto("options")
+				Game.start_level = 3
+				Game.goto("select")
 			3:
+				Game.goto("options")
+			4:
 				get_tree().quit()

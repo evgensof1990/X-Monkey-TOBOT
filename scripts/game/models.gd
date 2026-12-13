@@ -281,7 +281,7 @@ const STYLE := {
 ## Строит робота-героя в «боевом» стиле: угловатая броня, машина на груди,
 ## колёса на плечах и голенях, детали машины на спине. Возвращает части тела для анимации.
 static func build_robot(root: Node3D, d: Dictionary) -> Dictionary:
-	if d.get("rig", "") == "x12":
+	if MechRig.SCENES.has(d.get("rig", "")):
 		return MechRig.build(root, d)
 	var id: String = d.id
 	var sty: Dictionary = STYLE.get(id, STYLE["X"])
@@ -552,7 +552,60 @@ static func _robot_back(chest: Node3D, back: String, cw: float, mp: Material, ms
 # ---------------------------------------------------------------- МАШИНЫ
 
 ## Машина (или вертолёт), в которую превращается герой. Смотрит вперёд по +Z.
+## Машины из готовых 3D-моделей (авторы — в assets/models/CREDITS.md).
+## Краска кузова в файле помечена материалом PAINT и перекрашивается в цвет тобота.
+const CAR_MODELS := {
+	"minivan": "res://assets/models/cars/minivan.glb",
+	"mini": "res://assets/models/cars/mini.glb",
+	"lambo": "res://assets/models/cars/lambo.glb",
+	"sport": "res://assets/models/cars/sport.glb",
+	"heli": "res://assets/models/cars/heli.glb",
+	"tractor": "res://assets/models/cars/tractor.glb",
+	"suv": "res://assets/models/cars/suv.glb",
+	"cross": "res://assets/models/cars/cross.glb",
+}
+
+
+static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
+	var car := pivot(root, Vector3.ZERO, "car")
+	var key := "scene|" + String(d.car)
+	if not _mat_cache.has(key):
+		_mat_cache[key] = load(CAR_MODELS[String(d.car)])
+	var inst: Node3D = (_mat_cache[key] as PackedScene).instantiate()
+	car.add_child(inst)
+	var rotors: Array = []
+	if String(d.car) == "heli":
+		inst.position.y = 0.45
+	var mp := paint(d.primary)
+	var m2 := mat(Color("2a2e36"), 0.6, 0.4)
+	var mg := mat(Color(d.glass.r * 0.08, d.glass.g * 0.1, d.glass.b * 0.15), 0.75, 0.03)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			if src == null:
+				continue
+			var nm := src.resource_name.to_lower()
+			if src.resource_name == "PAINT":
+				m.set_surface_override_material(i, mp)
+			elif ("glass" in nm or "window" in nm) and not "red" in nm and not "light" in nm:
+				m.set_surface_override_material(i, mg)
+			elif src.resource_name == "PAINT2":
+				m.set_surface_override_material(i, m2)
+			elif src.resource_name == "TINT" and src is BaseMaterial3D:
+				# текстура остаётся, светлые части окрашиваются в цвет тобота
+				var t := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+				t.albedo_color = (d.primary as Color).lightened(0.35)
+				m.set_surface_override_material(i, t)
+	var rotor := inst.find_child("rotor", true, false)
+	if rotor:
+		rotors.append(rotor)
+	return {"car": car, "wheels": [], "rotors": rotors}
+
+
 static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
+	if CAR_MODELS.has(String(d.car)):
+		return _model_car(root, d)
 	var car := pivot(root, Vector3.ZERO, "car")
 	var P: Color = d.primary
 	var S: Color = d.secondary
@@ -829,10 +882,22 @@ static func build_monkey(root: Node3D, kind: String) -> Dictionary:
 			face = Color("c8a0b0")
 			armor = Color("e0e4f0")
 			eye = Color("40e0ff")
-	var mf := mat(fur, 0.0, 0.85)
-	var mf2 := mat(fur2, 0.0, 0.9)
-	var mfa := mat(face, 0.0, 0.7)
+		"ember", "lava", "magma", "magmaboss":
+			face = Color("4a2e26")
+			armor = Color("1c1518")
+			eye = Color("ffd040") if kind != "magmaboss" else Color("fff0a0")
+	var mf: Material = mat(fur, 0.0, 0.85)
+	var mf2: Material = mat(fur2, 0.0, 0.9)
+	var mfa: Material = mat(face, 0.0, 0.7)
 	var ma := mat(armor, 0.75, 0.3)
+	var fire := kind in ["ember", "lava", "magma", "magmaboss"]
+	var flames: Array = []
+	if fire:
+		# шкура из остывшей лавы с раскалёнными трещинами
+		var heat: float = {"ember": 2.0, "lava": 3.0, "magma": 4.0, "magmaboss": 5.5}[kind]
+		mf = magma_mat(heat, 6.0, Color("ff6a10") if kind != "ember" else Color("ffa030"))
+		mf2 = magma_mat(heat * 0.8, 8.0, Color("ff4a08"))
+		ma = mat(armor, 0.35, 0.15)
 	var me := glow(eye, 4.0)
 	var mt := mat(Color("f4f0e6"), 0.0, 0.4)
 	var mdark := mat(Color("1a1010"), 0.0, 0.6)
@@ -882,6 +947,18 @@ static func build_monkey(root: Node3D, kind: String) -> Dictionary:
 				cyl(torso, 0.09, 0.4, Vector3(0.18 * side, 0.3, -0.42), mat(Color("4a4e58"), 0.8, 0.3))
 				var fl := sph(torso, 0.08, Vector3(0.18 * side, 0.06, -0.42), glow(Color("ffa030"), 5.0), Vector3(1, 2.4, 1))
 				fl.name = "flame"
+		"lava":
+			# за спиной — котёл с кипящей лавой, из него она черпает огненные шары
+			cyl(torso, 0.22, 0.3, Vector3(0, 0.4, -0.34), ma)
+			sph(torso, 0.2, Vector3(0, 0.56, -0.34), glow(Color("ff7a1a"), 4.0), Vector3(1, 0.4, 1))
+		"magma", "magmaboss":
+			# раскалённое ядро в груди и обсидиановые наплечники с шипами
+			sph(torso, 0.1, Vector3(0, 0.34, 0.29), glow(Color("ffc040"), 3.0))
+			torus(torso, 0.1, 0.15, Vector3(0, 0.34, 0.28), ma, Vector3(PI / 2, 0, 0))
+			for side in [-1, 1]:
+				box(torso, Vector3(0.36, 0.16, 0.5), Vector3(0.36 * side, 0.64, 0), ma, Vector3(0, 0, -0.35 * side), 0.04)
+				for k in 2:
+					cyl(torso, 0.07, 0.3, Vector3((0.3 + k * 0.14) * side, 0.82, -0.05 + k * 0.08), ma, Vector3(0, 0, -0.5 * side), 0.0)
 		"admiral":
 			box(torso, Vector3(0.74, 0.55, 0.5), Vector3(0, 0.34, 0.02), mat(Color("2a3a6a"), 0.2, 0.6))
 			for side in [-1, 1]:
@@ -927,6 +1004,26 @@ static func build_monkey(root: Node3D, kind: String) -> Dictionary:
 			box(head, Vector3(0.06, 0.06, 0.4), Vector3(0.2, 0.2, -0.36), ma, Vector3(0.4, 0.3, 0))
 		"jet":
 			sph(head, 0.3, Vector3(0, 0.14, 0), mat(Color(0.7, 0.9, 1.0, 0.35), 0.2, 0.05))
+		"ember":
+			# огненный хохолок
+			for i in 3:
+				flames.append(flame(head, Vector3(0, 0.3 + i * 0.03, 0.06 - i * 0.1), 0.08 - i * 0.012, 0.32 - i * 0.05, Vector3(-0.35 - i * 0.25, 0, 0)))
+		"lava":
+			box(head, Vector3(0.46, 0.12, 0.42), Vector3(0, 0.3, 0), ma, Vector3.ZERO, 0.04)
+			for side in [-1, 1]:
+				cyl(head, 0.06, 0.26, Vector3(0.2 * side, 0.42, 0), ma, Vector3(0, 0, -0.5 * side), 0.0)
+		"magma":
+			box(head, Vector3(0.5, 0.14, 0.5), Vector3(0, 0.32, 0), ma, Vector3.ZERO, 0.04)
+			box(head, Vector3(0.08, 0.12, 0.34), Vector3(0, 0.44, 0), glow(Color("ff6a10"), 4.0))
+		"magmaboss":
+			# корона из пламени и огненная грива
+			for i in 7:
+				var a := -PI * 0.85 + i * PI * 1.7 / 6.0
+				var h := 0.22 + 0.1 * (1.0 - absf(i - 3.0) / 3.0)
+				flames.append(flame(head, Vector3(sin(a) * 0.22, 0.32, cos(a) * 0.22 - 0.02), 0.07, h + 0.12, Vector3(cos(a) * 0.25, 0, -sin(a) * 0.25)))
+			for i in 9:
+				var a2 := PI * 0.3 + i * PI * 1.4 / 8.0
+				flames.append(flame(head, Vector3(sin(a2) * 0.26, 0.05 + sin(i * 1.7) * 0.06, cos(a2) * 0.26 - 0.06), 0.08, 0.3, Vector3(cos(a2) * 1.1, 0, -sin(a2) * 1.1)))
 		"admiral":
 			box(head, Vector3(0.6, 0.1, 0.34), Vector3(0, 0.36, 0.02), mat(Color("1a2448")), Vector3.ZERO, 0.04)
 			box(head, Vector3(0.4, 0.18, 0.3), Vector3(0, 0.46, 0), mat(Color("1a2448")), Vector3.ZERO, 0.04)
@@ -939,13 +1036,43 @@ static func build_monkey(root: Node3D, kind: String) -> Dictionary:
 		var fore := pivot(arm, Vector3(0, -0.38, 0))
 		cap(fore, 0.11, 0.38, Vector3(0, -0.16, 0), mf2)
 		sph(fore, 0.13, Vector3(0, -0.38, 0.02), mfa)
-		if kind in ["big", "boss", "admiral"]:
+		if kind in ["big", "boss", "admiral", "magma", "magmaboss"]:
 			box(fore, Vector3(0.28, 0.2, 0.28), Vector3(0, -0.2, 0), ma)
+		if kind in ["magma", "magmaboss"]:
+			sph(fore, 0.16, Vector3(0, -0.38, 0.02), magma_mat(9.0, 9.0, Color("ff7a1a")))
 		var hand := pivot(fore, Vector3(0, -0.4, 0))
 		parts["arm_l" if side < 0 else "arm_r"] = arm
 		parts["fore_l" if side < 0 else "fore_r"] = fore
 		parts["hand_l" if side < 0 else "hand_r"] = hand
+	if flames.size() > 0:
+		parts.flames = flames
 	return parts
+
+
+## Материал «остывшая лава»: тёмный камень и светящиеся трещины (шейдер magma_skin).
+## Язык пламени: внешний оранжевый конус и внутренний жёлтый. Пивот — у основания,
+## так что его можно «дёргать» по высоте (scale.y), и пламя будет дрожать.
+static func flame(parent: Node3D, pos: Vector3, r: float, h: float, rot: Vector3 = Vector3.ZERO) -> Node3D:
+	var pv := pivot(parent, pos)
+	pv.rotation = rot
+	var outer := cyl(pv, r, h, Vector3(0, h * 0.5, 0), glow(Color("ff5a10"), 3.5), Vector3.ZERO, 0.0)
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inner := cyl(pv, r * 0.55, h * 0.7, Vector3(0, h * 0.35, 0), glow(Color("ffd040"), 4.5), Vector3.ZERO, 0.0)
+	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return pv
+
+
+static func magma_mat(energy: float, crack_scale: float, hot: Color) -> ShaderMaterial:
+	var key := "magma|%s|%s|%s" % [energy, crack_scale, hot.to_html()]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/magma_skin.gdshader")
+	m.set_shader_parameter("energy", energy)
+	m.set_shader_parameter("crack_scale", crack_scale)
+	m.set_shader_parameter("hot", hot)
+	_mat_cache[key] = m
+	return m
 
 
 ## Обезьяний шагоход: большой робот на двух ногах, внутри сидит мартышка.

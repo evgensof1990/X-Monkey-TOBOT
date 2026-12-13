@@ -36,3 +36,34 @@
 * `pi_warrior.glb` (Тобот Pi) — "Female robot warrior" (https://sketchfab.com/3d-models/female-robot-warrior-406f77c2546943bab74d2d0293d67311) by suddel.
 * `h_winged.glb` (Тобот H) — "Mech 5" (https://sketchfab.com/3d-models/mech-5-2cfe650c57c247b4addc322cb8d75ae3) by Cegarth.
 * `d_light.glb` (Тобот D) — "futuristic humanoid robot standing upright" (https://skfb.ly/pw8MU) by Sandro Vieira.
+* `patrol.glb` (Тобот P) — "Patrol Bot" (https://sketchfab.com/3d-models/patrol-bot-7303f2cc0edf40cdad2c93a45df4de47) by rhys_ICE_P.
+* `medic.glb` (Тобот L) — "Medical Assistance Bot" (https://sketchfab.com/3d-models/medical-assistance-bot-cb494908e11543699d682bb2c71f0817) by SlagPerch 3D.
+* `b_tank.glb` (Тобот B) — "Mech bot" (https://sketchfab.com/3d-models/mech-bot-05d0256833024ce1b8e55f719207b0b5) by supFOLLOWboy.
+
+## Машины новых тоботов (`assets/models/cars/`)
+
+Перекрашены в цвет героя, номера и знаки убраны, упрощены.
+
+* `moped.glb` (Тобот P) — "Honda Monkey 125 2019 | www.vecarz.com" (https://sketchfab.com/3d-models/honda-monkey-125-2019-wwwvecarzcom-fbfe8ea6ecd349c9a827541bccaf351b) by vecarz, лицензия CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/) — только некоммерческое использование.
+* `plane.glb` (Тобот L) — "L-39 Chibi" (https://sketchfab.com/3d-models/l-39-chibi-2dbbb360194b48569cae75ce8a65a9da) by Oleh, CC BY 4.0.
+* `tank.glb` (Тобот B) — "Tank Tiger 2" (https://sketchfab.com/3d-models/tank-tiger-2-f23650309a294143a7811737ca314219) by maximus0075550, CC BY 4.0.
+
+## Злодеи (`assets/models/monkeys/`)
+
+Скелет из Mixamo (у Simio — свой), движения перенесены с X-12 Mech. Все CC BY 4.0, изменены.
+
+* `chimp.glb` (мелкая и угольная мартышки) — "chimpanzee Monkey 3d model free" (https://sketchfab.com/3d-models/chimpanzee-monkey-3d-model-free-24b5305fd671484d90d0f0c7f051ea17) by iRahulRajput.
+* `orangutan.glb` (крупная) — "Low poly Orangutan Monkey 3d model free" (https://sketchfab.com/3d-models/low-poly-orangutan-monkey-3d-model-free-41fa7cd71a7d42c3bdd35c81fac072ec) by iRahulRajput.
+* `macaque.glb` (ракетная и лавовая) — "Monkey with t-pose 3D Model Free" (https://sketchfab.com/3d-models/monkey-with-t-pose-3d-model-free-bf00f964279c4c308cfccf44a5ec87c9) by iRahulRajput.
+* `trooper.glb` (ниндзя) — "Monkey Trooper" (https://sketchfab.com/3d-models/monkey-trooper-e9f89e7be10f49b98b9871f0c47e95f1) by ragozan1999.
+* `simio.glb` (подрывник) — "Simio Monkey dancing" (https://sketchfab.com/3d-models/simio-monkey-dancing-3ba199e0a78546598f868e86d78495a0) by pepetrincado.
+* `muscular.glb` (босс уровня 1) — "Muscular Monkey" (https://sketchfab.com/3d-models/muscular-monkey-219dfb4d70af4c3a9325f4f31357ff5c) by kingmoon3D.
+* `lava_monster.glb` (магмовый громила и босс уровня 3) — "lava monster" (https://sketchfab.com/3d-models/lava-monster-2e2a1eac6f834857af5347a0662b075d) by Satwik.Bandi.
+
+## Эффекты (`assets/models/fx/`)
+
+* `boom.glb` — "Explosion as Solid" (https://sketchfab.com/3d-models/explosion-as-solid-be45bff647324db5b12fec5f5556a621) by saeed khalili, CC BY 4.0, упрощена.
+* `sparks.glb` — "Sparks/explosion" (https://sketchfab.com/3d-models/sparksexplosion-c73eb25e960d4813ae76dbab87e21581) by OPREXT, CC BY 4.0.
+* `laser_shot.glb` — "Laser shot" (https://sketchfab.com/3d-models/laser-shot-88b5122e0f814112b0998eb265f48e7e) by photon (that one larry), CC BY 4.0.
+* `laser_barrier.glb` — "Futuristic Sci-fi Laser Barrier" (https://sketchfab.com/3d-models/futuristic-sci-fi-laser-barrier-cc22080d871f4dd5b1c16d4228e25a37) by Charles Smith (Blitz Mobile Apps), CC BY 4.0.
+* `saber.glb` — "Orange Arming Sword Lightsaber" (https://sketchfab.com/3d-models/orange-arming-sword-lightsaber-1600bafb479f49f7bf16165e2c54c1b6) by Stygian Emperor, CC BY-NC-SA 4.0 — только некоммерческое использование, упрощена.

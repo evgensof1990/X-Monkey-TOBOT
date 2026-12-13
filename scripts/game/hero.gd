@@ -275,7 +275,12 @@ func _hit_front(reach: float, dmg: float, knock: Vector3, launch: bool, stun: fl
 func _on_landed_hit(e: Fighter, dmg: float) -> void:
 	var p := e.chest() + Vector3(-facing * 0.3, 0, 0.3)
 	Fx.spark(level, p, Color("fff27a"), 0.8 + dmg * 0.03)
+	Fx.hit_flash(level, p, data.primary.lerp(Color("fff27a"), 0.4), 0.7 + dmg * 0.04)
 	Fx.particles(level, p, data.secondary.lerp(Color("fff27a"), 0.5), 8, 5.0, 0.35, 0.08)
+	if dmg >= 12.0:
+		# сильный удар: ударная волна и короткая встряска
+		Fx.ring(level, p, data.primary.lerp(Color.WHITE, 0.4), 1.4, 0.25)
+		level.shake(0.08)
 	Sfx.play("hit", 0.15)
 	add_super(5.0)
 	score += 10
@@ -388,7 +393,7 @@ func _car_tick(dt: float) -> void:
 		slip = absf(heading.signed_angle_to(flat.normalized(), Vector3.UP))
 	car_drift = move_toward(car_drift, signf(heading.signed_angle_to(flat.normalized() if flat.length() > 0.1 else heading, Vector3.UP)) * minf(slip, 0.6), dt * 4.0)
 	_skid_t -= dt
-	if slip > 0.2:
+	if slip > 0.2 and not String(data.car) in ["plane", "heli"]:
 		if _skid_t <= 0.0:
 			_skid_t = 0.035
 			_skid_mark(heading)
@@ -524,6 +529,10 @@ func pose_name() -> String:
 					return "cheer" if state_t > 0.2 else "crouch"
 				"H":
 					return "jump" if state_t < 1.5 else "fall"
+				"P", "L":
+					return "idle"
+				"B":
+					return "crouch" if state_t < 0.3 else ("spin" if state_t < 1.5 else "punch2")
 				_:
 					if state_t < 0.3:
 						return "crouch"
@@ -571,6 +580,10 @@ func _try_super() -> void:
 				Sfx.play("boom")
 				gs.hit_by_bomb(dmg))
 	Fx.particles(level, global_position + Vector3(0, 1.2, 0), data.primary.lerp(Color.WHITE, 0.3), 30, 7.0, 0.6, 0.1, 0.0)
+	# вспышка силы: кольца энергии и искры цвета героя
+	Fx.ring(level, global_position + Vector3(0, 0.1, 0), data.primary.lerp(Color.WHITE, 0.3), 3.2, 0.4)
+	Fx.ring(level, global_position + Vector3(0, 1.0, 0), data.secondary.lerp(Color.WHITE, 0.3), 2.2, 0.3)
+	Fx.hit_flash(level, chest(), data.primary.lerp(Color.WHITE, 0.5), 2.0)
 
 
 func _end_super() -> void:
@@ -608,6 +621,12 @@ func _super_tick(dt: float) -> void:
 			_super_w(dt)
 		"H":
 			_super_h(dt)
+		"P":
+			_super_p(dt)
+		"L":
+			_super_l(dt)
+		"B":
+			_super_b(dt)
 		_:
 			_super_y(dt)
 
@@ -892,6 +911,155 @@ func _fire_rocket(e: Fighter) -> void:
 			var dmg := 26.0 * power() if not e.is_boss() else 22.0
 			e.take_hit(self, dmg, Vector3(sign(e.global_position.x - global_position.x + 0.01) * 6.0, 7.0, 0), true)
 		r.queue_free())
+
+
+## Урон суперудара одному злодею (один раз за удар key).
+func _super_hit(e: Fighter, key: String, dmg: float, knock: Vector3, launch: bool = true) -> void:
+	var k := "%s|%d" % [key, e.get_instance_id()]
+	if super_hits.has(k) or not is_instance_valid(e) or e.is_dead():
+		return
+	super_hits[k] = true
+	e.take_hit(self, dmg if not e.is_boss() else dmg * 0.8, knock, launch, 0.6)
+
+
+## Показать машину вместо робота (для суперударов-превращений).
+func _super_vehicle(on: bool) -> void:
+	robot.visible = not on
+	car_root.visible = on
+	if on:
+		car_yaw = PI / 2 * facing
+		model.rotation.y = car_yaw
+
+
+## P: «Сирена-таран» — мигалка, вой сирены и мопед насквозь через всех злодеев.
+func _super_p(dt: float) -> void:
+	var t := state_t
+	if t < 0.25:
+		vel = Vector3.ZERO
+		if t - dt <= 0.0:
+			_super_vehicle(true)
+			Sfx.play("transform", 0.0)
+		return
+	vel = Vector3(facing * 17.0, 0, 0) if t < 1.35 else vel * 0.85
+	car_root.rotation.x = -0.35 if t < 0.6 else lerpf(car_root.rotation.x, 0.0, dt * 8.0)   # на заднем колесе
+	model.rotation.y = PI / 2 * facing
+	var flash := Color("ff2a2a") if int(t * 12) % 2 == 0 else Color("2a7aff")
+	Fx.spark(level, global_position + Vector3(0, 1.3, 0), flash, 0.6)
+	if int(t * 8) != int((t - dt) * 8):
+		Sfx.play("skid", 0.0, -6.0)
+	for e in level.enemies_in_radius(global_position, 1.6):
+		var p: Vector3 = e.chest()
+		if not super_hits.has("p|%d" % e.get_instance_id()):
+			Fx.hit_flash(level, p, flash, 1.4)
+			Fx.text(level, p + Vector3(0, 1.0, 0), "СТОЯТЬ!", flash.lightened(0.4), 64, 0.6)
+			Sfx.play("boom", 0.1, -5.0)
+			level.shake(0.12)
+		_super_hit(e, "p", 30.0 * power(), Vector3(facing * 9.0, 9.0, 0))
+	if t > 1.7:
+		car_root.rotation.x = 0.0
+		_super_vehicle(false)
+		_end_super()
+
+
+## L: «Авиаудар» — взлетает самолётом и бомбит всех злодеев на экране.
+func _super_l(dt: float) -> void:
+	var t := state_t
+	if t - dt <= 0.0:
+		_super_vehicle(true)
+		Sfx.play("whoosh", 0.0)
+	var targets: Array = level.enemies_in_radius(global_position, 16.0)
+	if t < 0.5:
+		vel = Vector3(facing * 4.0, (4.5 - position.y) * 5.0, 0)
+		car_root.rotation.z = 0.0
+		model.rotation.x = -0.4
+	elif t < 2.1:
+		model.rotation.x = lerpf(model.rotation.x, 0.0, dt * 4.0)
+		var goal_x: float = level.cam_x + (8.0 if facing > 0 else -8.0)
+		vel = Vector3(clampf((goal_x - position.x) * 1.5, -14.0, 14.0), (4.5 - position.y) * 5.0, -position.z * 2.0)
+		if int(t * 6) != int((t - dt) * 6) and not targets.is_empty():
+			var e: Fighter = targets[randi() % targets.size()]
+			_drop_bomb(e)
+	else:
+		model.rotation.x = 0.0
+		vel = Vector3(0, -8.0, 0)
+		if on_ground() or t > 3.0:
+			_super_vehicle(false)
+			_end_super()
+
+
+func _drop_bomb(e: Fighter) -> void:
+	var b := Node3D.new()
+	level.add_child(b)
+	b.global_position = global_position + Vector3(0, 0.3, 0)
+	Models.sph(b, 0.18, Vector3.ZERO, Models.mat(Color("2a2d33"), 0.6, 0.3), Vector3(1, 1, 1.5))
+	Models.sph(b, 0.07, Vector3(0, 0.12, 0), Models.glow(Color("ff4a3a"), 4.0))
+	Sfx.play("whoosh", 0.3, -6.0)
+	var goal := Vector3(e.global_position.x, 0.4, e.global_position.z)
+	var tw := b.create_tween()
+	tw.tween_property(b, "global_position", goal, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		Fx.explosion(level, goal + Vector3(0, 0.4, 0), 2.2)
+		Sfx.play("boom", 0.15)
+		level.shake(0.2)
+		for o in level.enemies_in_radius(goal, 2.0):
+			_super_hit(o, "l%d" % b.get_instance_id(), 24.0 * power(), Vector3(sign(o.global_position.x - goal.x + 0.01) * 7.0, 9.0, 0))
+		b.queue_free())
+
+
+static var _saber_scene: PackedScene
+
+
+## B: «Лазерный меч» — меч в руке, вихрь из ударов и огненная волна вперёд.
+func _super_b(dt: float) -> void:
+	var t := state_t
+	vel = Vector3.ZERO
+	if t - dt <= 0.0:
+		if _saber_scene == null:
+			_saber_scene = load("res://assets/models/fx/saber.glb")
+		var sab: Node3D = _saber_scene.instantiate()
+		sab.name = "saber"
+		model.add_child(sab)
+		sab.position = Vector3(0.25, 1.35 * size, 0.9)
+		sab.rotation = Vector3(0, -PI / 2, 0.25)
+		sab.scale = Vector3.ONE * 1.4
+		var li := OmniLight3D.new()
+		li.light_color = Color("ff8a2a")
+		li.light_energy = 3.0
+		li.omni_range = 4.0
+		sab.add_child(li)
+		Sfx.play("energy", 0.0)
+	var sab: Node3D = model.get_node_or_null("saber")
+	if t > 0.3 and t < 1.5:
+		model.rotation.y += dt * 14.0      # вихрь
+		if sab and int(t * 30) % 2 == 0:
+			Fx.afterimage(level, global_position, Color("ff8a2a"), 1.8 * size)
+		if int(t * 4) != int((t - dt) * 4):
+			Sfx.play("whoosh", 0.2)
+			Fx.ring(level, global_position + Vector3(0, 1.2, 0), Color("ff9a3a"), 3.6, 0.25)
+			for e in level.enemies_in_radius(global_position, 3.4):
+				Fx.hit_flash(level, e.chest(), Color("ffa040"), 1.2)
+				_super_hit(e, "b%d" % int(t * 4), 9.0 * power(), Vector3(sign(e.global_position.x - global_position.x + 0.01) * 2.0, 2.0, 0), false)
+	elif t >= 1.5 and t - dt < 1.5:
+		model.rotation.y = PI / 2 * facing
+		# огненная волна вперёд по линии
+		var a := chest()
+		var b := a + Vector3(facing * 12.0, -0.3, 0)
+		Fx.laser(level, a, b, Color("ff7a1a"), 2.5, 0.5)
+		Fx.laser(level, a, b, Color("fff0a0"), 0.8, 0.35)
+		Sfx.play("boom", 0.0)
+		level.shake(0.3)
+		for k in 4:
+			Fx.fireball(level, a + Vector3(facing * (2.0 + k * 2.6), -0.2, 0), 1.2, 0.6)
+		for e in level.enemies:
+			if not is_instance_valid(e) or e.is_dead():
+				continue
+			var dx: float = (e.global_position.x - global_position.x) * facing
+			if dx > -0.5 and dx < 12.5 and absf(e.global_position.z - global_position.z) < 1.6:
+				_super_hit(e, "bwave", 30.0 * power(), Vector3(facing * 12.0, 8.0, 0))
+	if t > 1.9:
+		if sab:
+			sab.queue_free()
+		_end_super()
 
 
 # ------------------------------------------------------------------ ХОВЕРБАЙК

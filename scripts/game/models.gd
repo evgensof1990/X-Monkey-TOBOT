@@ -563,6 +563,9 @@ const CAR_MODELS := {
 	"tractor": "res://assets/models/cars/tractor.glb",
 	"suv": "res://assets/models/cars/suv.glb",
 	"cross": "res://assets/models/cars/cross.glb",
+	"moped": "res://assets/models/cars/moped.glb",
+	"plane": "res://assets/models/cars/plane.glb",
+	"tank": "res://assets/models/cars/tank.glb",
 }
 
 
@@ -576,6 +579,8 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var rotors: Array = []
 	if String(d.car) == "heli":
 		inst.position.y = 0.45
+	elif String(d.car) == "plane":
+		inst.position.y = 0.7      # самолёт летит низко над полом
 	var mp := paint(d.primary)
 	var m2 := mat(Color("2a2e36"), 0.6, 0.4)
 	var mg := mat(Color(d.glass.r * 0.08, d.glass.g * 0.1, d.glass.b * 0.15), 0.75, 0.03)
@@ -586,11 +591,11 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 			if src == null:
 				continue
 			var nm := src.resource_name.to_lower()
-			if src.resource_name == "PAINT":
+			if src.resource_name.begins_with("PAINT") and not src.resource_name.begins_with("PAINT2"):
 				m.set_surface_override_material(i, mp)
 			elif ("glass" in nm or "window" in nm) and not "red" in nm and not "light" in nm:
 				m.set_surface_override_material(i, mg)
-			elif src.resource_name == "PAINT2":
+			elif src.resource_name.begins_with("PAINT2"):
 				m.set_surface_override_material(i, m2)
 			elif src.resource_name == "TINT" and src is BaseMaterial3D:
 				# текстура остаётся, светлые части окрашиваются в цвет тобота

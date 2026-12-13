@@ -20,9 +20,20 @@ const SCENES := {
 	"pi_warrior": "res://assets/models/robots/pi_warrior.glb",
 	"h_winged": "res://assets/models/robots/h_winged.glb",
 	"d_light": "res://assets/models/robots/d_light.glb",
+	"patrol": "res://assets/models/robots/patrol.glb",
+	"medic": "res://assets/models/robots/medic.glb",
+	"b_tank": "res://assets/models/robots/b_tank.glb",
+	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
+	"m_chimp": "res://assets/models/monkeys/chimp.glb",
+	"m_simio": "res://assets/models/monkeys/simio.glb",
+	"m_macaque": "res://assets/models/monkeys/macaque.glb",
+	"m_trooper": "res://assets/models/monkeys/trooper.glb",
+	"m_orangutan": "res://assets/models/monkeys/orangutan.glb",
+	"m_muscular": "res://assets/models/monkeys/muscular.glb",
+	"m_lava": "res://assets/models/monkeys/lava_monster.glb",
 }
 ## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
-const WHITE_TINT := {"pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0}
+const WHITE_TINT := {"pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
 ## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
 const LUM_REF := {"z_bulky": 0.62}
 const FPS := 30.0
@@ -51,6 +62,10 @@ const MAP := {
 	"down": ["down", "prog", [18, 30, 46]],
 	"crouch": ["getup", "prog", [34, 55, 72]],
 	"cheer": ["cheer", "loop", 1.0],
+	# позы злодеев
+	"windup": ["punch2", "hold", 26],
+	"slam": ["punch", "prog", [4, 16, 30]],
+	"laugh": ["cheer", "loop", 1.4],
 }
 const LOOPS := ["idle", "walk", "run", "cheer"]
 
@@ -77,7 +92,7 @@ func _setup(d: Dictionary) -> void:
 		_scenes[key] = load(SCENES[key])
 	var inst: Node = (_scenes[key] as PackedScene).instantiate()
 	add_child(inst)
-	inst.scale = Vector3.ONE * MODEL_SCALE
+	inst.scale = Vector3.ONE * MODEL_SCALE * float(d.get("scale", 1.0))
 	ap = inst.find_child("AnimationPlayer", true, false)
 	sk = inst.find_child("Skeleton3D", true, false)
 	if not _fixed.has(key):
@@ -155,8 +170,35 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 			m.set_surface_override_material(i, _recolor_cache[ck])
 
 
+## Злодеи оставляют свои текстуры; огненные варианты подкрашиваются и светятся.
+func _tint(inst: Node, d: Dictionary, key: String) -> void:
+	if not d.has("tint"):
+		return
+	var tint: Color = d.tint
+	var glow: Color = d.get("glow", Color.BLACK)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if src == null:
+				continue
+			var ck := "%s|%s|%d|%s" % [key, m.name, i, tint.to_html()]
+			if not _recolor_cache.has(ck):
+				var t := src.duplicate() as BaseMaterial3D
+				t.albedo_color = src.albedo_color * tint
+				if glow != Color.BLACK:
+					t.emission_enabled = true
+					t.emission = glow
+					t.emission_energy_multiplier = 0.22
+				_recolor_cache[ck] = t
+			m.set_surface_override_material(i, _recolor_cache[ck])
+
+
 func _recolor(inst: Node, d: Dictionary) -> void:
 	var rig_key: String = d.get("rig", "x12")
+	if rig_key.begins_with("m_"):
+		_tint(inst, d, rig_key)
+		return
 	if not rig_key.begins_with("x12"):
 		_recolor_shader(inst, d, rig_key)
 		return

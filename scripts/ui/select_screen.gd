@@ -14,6 +14,7 @@ const GAP := 18.0
 const CAR_NAMES := {
 	"tractor": "Трактор", "suv": "Джип", "mini": "Мини", "sport": "Спорткар",
 	"minivan": "Минивэн", "lambo": "Суперкар", "cross": "Кроссовер", "heli": "Вертолёт",
+	"moped": "Мопед", "plane": "Самолёт", "tank": "Танк",
 }
 
 var cam: Camera3D

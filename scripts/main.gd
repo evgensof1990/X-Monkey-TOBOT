@@ -21,6 +21,8 @@ func _ready() -> void:
 		Pads.virtual[101] = {}
 		Game.players = [{"device": 100, "hero": "T", "bot": true}, {"device": 101, "hero": "Y", "bot": true}]
 		show_screen("level", {"smoke": true, "boss": args.has("--boss")})
+	elif args.has("--options"):
+		show_screen("options")
 	elif args.has("--select"):
 		show_screen("select")
 	else:

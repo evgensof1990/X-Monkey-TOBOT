@@ -4,8 +4,6 @@ extends Monkey
 ## Приёмы: удар двумя кулаками, прыжок с ударной волной, разбег-таран,
 ## зов на помощь (мелкие мартышки) при 66% и 33% здоровья.
 
-var move := ""
-var _hit_done := false
 var _summons := 0
 var _charge_dir := 1
 var _jump_goal := Vector3.ZERO

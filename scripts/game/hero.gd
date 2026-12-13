@@ -1,9 +1,10 @@
 class_name Hero
 extends Fighter
-## Герой-тобот: ходьба, прыжок, серия ударов, превращение в машину и суперудар.
+## Герой-тобот: ходьба, бег, прыжок, серия ударов, превращение в машину, суперудар,
+## подбор и бросок бомб, соединение в большого тобота, полёт на ховербайке.
 
-const COMBO_DUR := [0.26, 0.26, 0.4]
-const COMBO_HIT := [0.09, 0.09, 0.15]
+const COMBO_DUR := [0.28, 0.28, 0.42]
+const COMBO_HIT := [0.1, 0.1, 0.16]
 const COMBO_DMG := [8.0, 8.0, 14.0]
 const COMBO_POSE := ["punch", "punch2", "kick"]
 const JUMP_SPEED := 11.5
@@ -20,6 +21,9 @@ var lives := 3
 var score := 0
 var super_meter := 0.0
 var out := false
+var merged := false      # сейчас внутри большого тобота
+var riding := false      # летит на ховербайке
+var carrying: Node = null
 
 var combo := 0
 var combo_queued := false
@@ -30,6 +34,8 @@ var car_rammed := {}
 var robot: Node3D
 var car_root: Node3D
 var car_wheels: Array = []
+var bike: Node3D
+var bike_flames: Array = []
 var staff: Node3D
 var beam: MeshInstance3D
 var super_target: Fighter = null
@@ -39,6 +45,7 @@ var super_hits := {}
 var respawn_t := -1.0
 var _engine_t := 0.0
 var _bot_t := 0.0
+var _fx_t := 0.0
 
 
 func setup(id: String, dev: int, index: int) -> void:
@@ -66,12 +73,15 @@ func _ready() -> void:
 	var c := Models.build_car(car_root, data)
 	car_wheels = c.wheels
 	car_root.visible = false
-	car_root.rotation.y = 0.0
+	bike = Node3D.new()
+	add_child(bike)
+	var b := Models.build_hoverbike(bike, data.primary)
+	bike_flames = b.flames
+	bike.visible = false
 	if hero_id == "T":
 		staff = Models.build_staff(parts.hand_r)
 		staff.rotation = Vector3(PI / 2, 0, 0)
 		staff.visible = false
-	# Кольцо под героем: цвет игрока (1 — красный, 2 — синий)
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.55
@@ -89,14 +99,16 @@ func power() -> float:
 	return float(data.power)
 
 
+func is_active() -> bool:
+	return not out and not merged and respawn_t < 0.0 and not is_dead()
+
+
 func add_super(v: float) -> void:
 	var was_ready := super_meter >= SUPER_COST
 	super_meter = minf(SUPER_COST, super_meter + v)
-	if not was_ready and super_meter >= SUPER_COST and level:
+	if not was_ready and super_meter >= SUPER_COST and level and not merged:
 		Fx.text(level, global_position + Vector3(0, 2.8, 0), "СУПЕР!", Color("7dffea"), 72)
 
-
-# ------------------------------------------------------------------ ВВОД
 
 func _mv() -> Vector2:
 	return Pads.get_move(device)
@@ -106,8 +118,10 @@ func _just(a: String) -> bool:
 	return Pads.just(device, a)
 
 
+# ------------------------------------------------------------------ ГЛАВНЫЙ ЦИКЛ
+
 func _tick(dt: float) -> void:
-	if out:
+	if out or merged:
 		return
 	if bot:
 		_bot_think(dt)
@@ -119,17 +133,28 @@ func _tick(dt: float) -> void:
 		if respawn_t < 0.0:
 			_respawn()
 		return
+	if _just("combine") and level and level.has_method("try_combine"):
+		level.try_combine(self)
+	if riding:
+		_ride_tick(dt)
+		return
 	match state:
 		S.IDLE, S.WALK:
-			_ground_move(dt, float(data.speed))
-			if _just("jump"):
+			_ground_move(dt, float(data.speed) * (0.75 if carrying else 1.0))
+			if carrying:
+				if _just("attack"):
+					_throw_carried()
+			elif _just("jump"):
 				vel.y = JUMP_SPEED
 				position.y = 0.01
 				air_attacked = false
+				squash = -0.2
 				set_state(S.JUMP)
 				Sfx.play("jump")
+				Fx.dust(level, global_position, 5, 0.18)
 			elif _just("attack"):
-				_start_attack(0)
+				if not _try_pickup():
+					_start_attack(0)
 			elif _just("dash") and car_cd <= 0.0:
 				_to_car()
 			elif _just("super"):
@@ -140,17 +165,20 @@ func _tick(dt: float) -> void:
 			vel.z = move_toward(vel.z, mv.y * float(data.speed) * 0.7, 30 * dt)
 			if absf(mv.x) > 0.2 and not air_attacked:
 				facing = 1 if mv.x > 0 else -1
-			if _just("attack") and not air_attacked:
+			if _just("attack") and not air_attacked and not carrying:
 				air_attacked = true
 				hit_done = false
 				Sfx.play("kick")
+				Fx.swoosh(level, chest() + Vector3(facing * 0.6, -0.4, 0.2), facing, data.secondary, 0.9)
 			if air_attacked and not hit_done:
-				if _hit_front(1.5, 12.0, Vector3(facing * 9.0, 6.0, 0), true, 1.0) > 0:
+				if _hit_front(1.6, 12.0, Vector3(facing * 9.0, 6.0, 0), true, 1.0) > 0:
 					hit_done = true
-			if _just("super"):
+			if _just("super") and not carrying:
 				_try_super()
 			if on_ground() and state_t > 0.05:
 				Sfx.play("land", 0.1, -8.0)
+				squash = 0.25
+				Fx.dust(level, global_position, 6, 0.2)
 				set_state(S.IDLE)
 		S.ATTACK:
 			_attack_tick(dt)
@@ -158,6 +186,10 @@ func _tick(dt: float) -> void:
 			_car_tick(dt)
 		S.SUPER:
 			_super_tick(dt)
+	if carrying and is_instance_valid(carrying):
+		carrying.global_position = global_position + Vector3(0, 2.4 * size, 0)
+	elif carrying:
+		carrying = null
 
 
 func _ground_move(_dt: float, speed: float) -> void:
@@ -177,21 +209,23 @@ func _start_attack(step: int) -> void:
 	combo = step
 	combo_queued = false
 	hit_done = false
-	vel = Vector3(facing * 1.5, 0, 0)
+	vel = Vector3(facing * 2.0, 0, 0)
 	set_state(S.ATTACK)
-	Sfx.play("punch" if step < 2 else "kick", 0.12)
+	Sfx.play("whoosh", 0.2, -10.0)
 
 
 func _attack_tick(dt: float) -> void:
-	vel.x = move_toward(vel.x, 0, 12 * dt)
+	vel.x = move_toward(vel.x, 0, 14 * dt)
 	vel.z = 0
 	if _just("attack"):
 		combo_queued = true
 	if not hit_done and state_t >= COMBO_HIT[combo]:
 		hit_done = true
 		var last := combo == 2
+		Fx.swoosh(level, chest() + Vector3(facing * 0.7, -0.1 if not last else -0.6, 0.3), facing, data.secondary.lerp(Color.WHITE, 0.4), 0.8 if not last else 1.1)
 		var knock := Vector3(facing * (10.0 if last else 2.5), 7.0 if last else 0.0, 0)
-		_hit_front(1.6 if last else 1.35, COMBO_DMG[combo], knock, last, 0.35)
+		var n := _hit_front(1.6 if last else 1.4, COMBO_DMG[combo], knock, last, 0.38)
+		Sfx.play(("punch" if combo == 0 else "punch2") if not last else "kick", 0.12, 0.0 if n > 0 else -10.0)
 	if state_t >= COMBO_DUR[combo]:
 		if combo_queued and combo < 2:
 			_start_attack(combo + 1)
@@ -204,23 +238,53 @@ func _hit_front(reach: float, dmg: float, knock: Vector3, launch: bool, stun: fl
 	if not level:
 		return 0
 	var n := 0
-	for e in level.enemies:
+	for e in level.enemies.duplicate():
+		if not is_instance_valid(e):
+			continue
 		var d: Vector3 = e.global_position - global_position
 		var r: float = reach + 0.35 * (e.size - 1.0)
-		if d.x * facing > -0.3 and d.x * facing < r and absf(d.z) < 0.75 * maxf(1.0, e.size * 0.7) and absf(d.y - position.y) < 1.8 * e.size:
+		if d.x * facing > -0.3 and d.x * facing < r and absf(d.z) < 0.8 * maxf(1.0, e.size * 0.7) and absf(d.y - 0.0) < 1.9 * e.size + 0.4:
 			if e.take_hit(self, dmg * power(), knock, launch, stun):
 				n += 1
 				_on_landed_hit(e, dmg)
+	# Отбиваем бомбы ударом
+	if level.has_method("deflect_items"):
+		n += level.deflect_items(self, reach)
 	if n > 0:
-		Sfx.play("hit", 0.15)
-		level.hitstop(0.045 if not launch else 0.08)
+		level.hitstop(0.05 if not launch else 0.09)
 	return n
 
 
 func _on_landed_hit(e: Fighter, dmg: float) -> void:
-	Fx.spark(level, e.chest() + Vector3(-facing * 0.3, 0, 0.3), Color("fff27a"), 0.8 + dmg * 0.03)
+	var p := e.chest() + Vector3(-facing * 0.3, 0, 0.3)
+	Fx.spark(level, p, Color("fff27a"), 0.8 + dmg * 0.03)
+	Fx.particles(level, p, data.secondary.lerp(Color("fff27a"), 0.5), 8, 5.0, 0.35, 0.08)
+	Sfx.play("hit", 0.15)
 	add_super(5.0)
 	score += 10
+
+
+# ------------------------------------------------------------------ БОМБЫ
+
+func _try_pickup() -> bool:
+	if not level or not level.has_method("item_near"):
+		return false
+	var it: Node = level.item_near(global_position, 1.3)
+	if it == null:
+		return false
+	carrying = it
+	it.pick(self)
+	Sfx.play("select", 0.0)
+	return true
+
+
+func _throw_carried() -> void:
+	if carrying and is_instance_valid(carrying):
+		carrying.throw(self, Vector3(facing * 13.0, 6.0, _mv().y * 3.0))
+		Sfx.play("whoosh", 0.1)
+	carrying = null
+	_start_attack(0)
+	hit_done = true
 
 
 # ------------------------------------------------------------------ МАШИНА
@@ -230,11 +294,12 @@ func _to_car() -> void:
 	car_rammed.clear()
 	Sfx.play("transform")
 	Fx.burst(level, global_position + Vector3(0, 1, 0), data.secondary, 1.4, 0.3)
+	Fx.particles(level, global_position + Vector3(0, 1, 0), data.primary, 14, 6.0, 0.4, 0.1)
 	robot.visible = false
 	car_root.visible = true
 	car_root.scale = Vector3.ONE * 0.3
 	var tw := create_tween()
-	tw.tween_property(car_root, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(car_root, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _to_robot() -> void:
@@ -246,7 +311,7 @@ func _to_robot() -> void:
 	robot.visible = true
 	robot.scale = Vector3.ONE * size * 0.4
 	var tw := create_tween()
-	tw.tween_property(robot, "scale", Vector3.ONE * size, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(robot, "scale", Vector3.ONE * size, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _car_tick(dt: float) -> void:
@@ -258,14 +323,14 @@ func _car_tick(dt: float) -> void:
 		facing = 1 if mv.x > 0 else -1
 	vel = vel.move_toward(dir.normalized() * CAR_SPEED, 40 * dt)
 	for w in car_wheels:
-		(w as Node3D).rotate_x(vel.length() * dt * 3.0)
+		(w.get_node("spin") as Node3D).rotate_x(vel.length() * dt * 3.0)
 	_engine_t -= dt
 	if _engine_t <= 0.0:
 		_engine_t = 0.35
 		Sfx.play("engine", 0.05, -10.0)
-	# Таран
-	for e in level.enemies:
-		if car_rammed.has(e):
+		Fx.dust(level, global_position - Vector3(facing * 1.0, 0, 0), 4, 0.2)
+	for e in level.enemies.duplicate():
+		if not is_instance_valid(e) or car_rammed.has(e):
 			continue
 		var d: Vector3 = e.global_position - global_position
 		if absf(d.x) < 1.3 * e.size and absf(d.z) < 0.9 and absf(d.y) < 1.5:
@@ -283,6 +348,64 @@ func _visuals(dt: float) -> void:
 	if state == S.CAR and model:
 		model.rotation.y = lerp_angle(model.rotation.y, PI / 2 * facing, minf(1.0, dt * 14.0))
 		car_root.rotation.x = sin(anim_t * 30.0) * 0.015
+		car_root.rotation.z = -vel.z * 0.03
+	if riding:
+		bike.rotation.y = PI / 2
+		bike.rotation.z = -vel.z * 0.04
+		bike.rotation.x = 0
+		bike.position.y = 0.55 + sin(anim_t * 4.0) * 0.06
+		model.position.y = bike.position.y + 0.15
+		for f in bike_flames:
+			(f as Node3D).scale = Vector3(1, 1, 2.0 + randf() * 1.2)
+
+
+func pose_name() -> String:
+	if riding and state in [S.IDLE, S.WALK, S.JUMP]:
+		return "ride"
+	match state:
+		S.ATTACK:
+			return COMBO_POSE[combo] if not carrying else "throw"
+		S.WALK:
+			if carrying:
+				return "carry"
+			return "run" if float(data.speed) > 5.8 else "walk"
+		S.IDLE:
+			if carrying:
+				return "carry"
+		S.JUMP:
+			if air_attacked and state_t < 0.6:
+				return "airkick"
+			return "jump" if vel.y > 0.0 else "fall"
+		S.SUPER:
+			match hero_id:
+				"T":
+					return "staff"
+				"D":
+					return "tickle" if state_t > 0.35 else "run"
+				"X":
+					return "jump" if state_t < 0.35 else "spin"
+				"Z":
+					return "tornado" if state_t > 0.3 else "crouch"
+				"Pi":
+					return "blow"
+				_:
+					if state_t < 0.3:
+						return "crouch"
+					return "kick"
+	return super.pose_name()
+
+
+func pose_progress() -> float:
+	match state:
+		S.ATTACK:
+			return clampf(state_t / COMBO_DUR[combo], 0, 1)
+		S.SUPER:
+			if hero_id == "Y":
+				return 0.5
+			return clampf(state_t / 0.5, 0, 1)
+		S.HURT:
+			return clampf(state_t / maxf(0.1, hurt_time), 0, 1)
+	return super.pose_progress()
 
 
 # ------------------------------------------------------------------ СУПЕРУДАРЫ
@@ -302,6 +425,7 @@ func _try_super() -> void:
 	set_state(S.SUPER)
 	Sfx.play("super", 0.0)
 	level.super_flash(self, String(data.super_name))
+	Fx.particles(level, global_position + Vector3(0, 1.2, 0), data.primary.lerp(Color.WHITE, 0.3), 30, 7.0, 0.6, 0.1, 0.0)
 
 
 func _end_super() -> void:
@@ -331,6 +455,10 @@ func _super_tick(dt: float) -> void:
 			_super_d(dt)
 		"X":
 			_super_x(dt)
+		"Z":
+			_super_z(dt)
+		"Pi":
+			_super_pi(dt)
 		_:
 			_super_y(dt)
 
@@ -344,7 +472,6 @@ func _super_t(_dt: float) -> void:
 		staff.scale = Vector3.ONE * 0.1
 		create_tween().tween_property(staff, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
 	if not _target_ok():
-		# Нет цели — бьём посохом по земле вокруг себя.
 		if t > 0.5 and not super_hits.has("slam"):
 			super_hits["slam"] = true
 			Fx.ring(level, global_position, Color("57ff6b"), 4.0)
@@ -370,6 +497,7 @@ func _super_t(_dt: float) -> void:
 		Fx.place_beam(beam, tip.global_position, super_target.chest())
 		if int(t * 20) % 3 == 0:
 			Fx.spark(level, super_target.chest(), Color("57ff6b"), 0.6)
+			Fx.particles(level, super_target.chest(), Color("57ff6b"), 4, 3.0, 0.3, 0.06, 0.0)
 	elif t >= 1.5 and not super_hits.has("boom"):
 		super_hits["boom"] = true
 		if beam:
@@ -381,6 +509,7 @@ func _super_t(_dt: float) -> void:
 		var dmg := 999.0 if not super_target.is_boss() else 110.0
 		super_target.take_hit(self, dmg, Vector3(facing * 6, 9, 0), true)
 		Fx.burst(level, super_target.chest(), Color("57ff6b"), 3.0, 0.6)
+		Fx.particles(level, super_target.chest(), Color("57ff6b"), 30, 10.0, 0.7, 0.12)
 		Fx.text(level, super_target.chest() + Vector3(0, 1, 0), "ТЕРРА-ЗУБ!", Color("57ff6b"), 96)
 		Sfx.play("boom")
 		level.shake(0.4)
@@ -399,11 +528,10 @@ func _super_d(_dt: float) -> void:
 			_end_super()
 		return
 	var tp := super_target.global_position
-	var side := -1.0 if global_position.x < tp.x else 1.0
 	if t < 0.35:
-		# Молниеносная пробежка вокруг злодея
 		if not super_hits.has("side"):
-			super_hits["side"] = -side
+			super_hits["side"] = -1.0 if global_position.x < tp.x else 1.0
+			super_hits["side"] = -float(super_hits["side"])
 		var goal := Vector3(tp.x + float(super_hits["side"]) * (0.9 + 0.4 * super_target.size), 0, tp.z + 0.01)
 		global_position = global_position.lerp(goal, 0.35)
 		Fx.afterimage(level, global_position, data.primary, 1.9 * size)
@@ -420,6 +548,8 @@ func _super_d(_dt: float) -> void:
 			for e in level.enemies_in_radius(tp, 3.5):
 				if e != super_target:
 					e.laugh(4.0 if not e.is_boss() else 2.0)
+		if int(t * 15) % 2 == 0:
+			Fx.particles(level, super_target.chest(), Color("d8ff4a"), 3, 3.0, 0.3, 0.05, 0.0)
 	else:
 		_end_super()
 
@@ -440,10 +570,10 @@ func _super_x(_dt: float) -> void:
 		Sfx.play("energy")
 	vel = super_dir * 19.0
 	model.rotation.x = 0
-	var trail := Color("ff9a2a")
-	Fx.afterimage(level, global_position + Vector3(0, -0.8, 0), trail, 1.0)
-	for e in level.enemies:
-		if super_hits.has(e):
+	Fx.afterimage(level, global_position + Vector3(0, -0.8, 0), Color("ff9a2a"), 1.0)
+	Fx.particles(level, global_position + Vector3(0, 0.6, 0), Color("ffb03a"), 3, 2.0, 0.3, 0.1, 0.0)
+	for e in level.enemies.duplicate():
+		if not is_instance_valid(e) or super_hits.has(e):
 			continue
 		var d: Vector3 = e.chest() - (global_position + Vector3(0, 1.0, 0))
 		if d.length() < 1.5 * maxf(1.0, e.size * 0.8):
@@ -451,6 +581,7 @@ func _super_x(_dt: float) -> void:
 			var dmg := 60.0 * power() if not e.is_boss() else 90.0
 			e.take_hit(self, dmg, Vector3(facing * 18.0, 9.0, 0), true)
 			Fx.burst(level, e.chest(), Color("ffb03a"), 2.2)
+			Fx.particles(level, e.chest(), Color("ffb03a"), 20, 9.0, 0.5, 0.1)
 			Fx.text(level, e.chest() + Vector3(0, 1, 0), "БАБАХ!", Color("ffb03a"), 90)
 			Sfx.play("boom")
 			level.shake(0.35)
@@ -474,7 +605,9 @@ func _super_y(_dt: float) -> void:
 		vel = Vector3(facing * 26.0, 0, (goal_z - global_position.z) * 6.0)
 		Fx.afterimage(level, global_position, data.primary, 1.9)
 		var hit_any := false
-		for e in level.enemies:
+		for e in level.enemies.duplicate():
+			if not is_instance_valid(e):
+				continue
 			var d: Vector3 = e.global_position - global_position
 			if d.x * facing > -0.2 and d.x * facing < 1.6 * maxf(1.0, e.size * 0.7) and absf(d.z) < 1.0:
 				var dmg := 55.0 * power() if not e.is_boss() else 90.0
@@ -484,6 +617,7 @@ func _super_y(_dt: float) -> void:
 					e.projectile_owner = self
 					hit_any = true
 					Fx.burst(level, e.chest(), Color("39d8ff"), 2.4)
+					Fx.particles(level, e.chest(), Color("39d8ff"), 20, 10.0, 0.5, 0.1)
 		if hit_any or global_position.distance_to(super_start) > 10.0 or t > 0.9:
 			super_hits["kicked"] = state_t
 			vel = Vector3.ZERO
@@ -497,48 +631,123 @@ func _super_y(_dt: float) -> void:
 		_end_super()
 
 
-func pose_name() -> String:
-	match state:
-		S.ATTACK:
-			return COMBO_POSE[combo]
-		S.JUMP:
-			return "airkick" if air_attacked and state_t < 0.6 else "jump"
-		S.SUPER:
-			match hero_id:
-				"T":
-					return "staff"
-				"D":
-					return "tickle" if state_t > 0.35 else "walk"
-				"X":
-					return "jump" if state_t < 0.35 else "spin"
-				_:
-					if state_t < 0.3:
-						return "crouch"
-					return "kick"
-	return super.pose_name()
+## Z: «Турбо-торнадо» — красный вихрь затягивает злодеев и подбрасывает их.
+func _super_z(dt: float) -> void:
+	var t := state_t
+	vel = Vector3.ZERO
+	if t < 0.3:
+		return
+	if not super_hits.has("go"):
+		super_hits["go"] = true
+		Sfx.play("whoosh", 0.0)
+		Sfx.play("energy", 0.0, -4.0)
+	# Вихрь: частицы по кругу и затягивание врагов
+	if int(t * 20) % 2 == 0:
+		var a := t * 12.0
+		Fx.particles(level, global_position + Vector3(cos(a) * 1.4, 0.5 + fmod(t * 3.0, 2.0), sin(a) * 1.4), Color("ff4040"), 4, 3.0, 0.4, 0.1, 2.0)
+		Fx.dust(level, global_position + Vector3(cos(-a) * 1.8, 0, sin(-a) * 1.8), 3, 0.25)
+	for e in level.enemies_in_radius(global_position, 5.0):
+		if e.is_boss() or e.state == S.AIR:
+			continue
+		var to_me: Vector3 = (global_position - e.global_position)
+		to_me.y = 0
+		if to_me.length() > 0.9:
+			e.global_position += to_me.normalized() * dt * 5.0
+		e.flash_t = 0.05
+	if t > 1.6 and not super_hits.has("throw"):
+		super_hits["throw"] = true
+		Fx.ring(level, global_position, Color("ff4040"), 4.5, 0.5)
+		Fx.particles(level, global_position + Vector3(0, 1, 0), Color("ff4040"), 30, 12.0, 0.7, 0.12)
+		Fx.text(level, global_position + Vector3(0, 3.0, 0), "ТОРНАДО!", Color("ff6060"), 96)
+		Sfx.play("boom")
+		level.shake(0.4)
+		for e in level.enemies_in_radius(global_position, 3.5):
+			var dmg := 55.0 * power() if not e.is_boss() else 80.0
+			e.take_hit(self, dmg, Vector3(sign(e.global_position.x - global_position.x + 0.01) * 6.0, 16.0, 0), true)
+	if t > 1.9:
+		_end_super()
 
 
-func pose_progress() -> float:
-	match state:
-		S.ATTACK:
-			return clampf(state_t / COMBO_DUR[combo], 0, 1)
-		S.SUPER:
-			if hero_id == "Y":
-				return 0.5
-			return clampf(state_t / 0.5, 0, 1)
-	return super.pose_progress()
+## Pi: «Пузырь-ловушка» — розовые пузыри ловят злодеев и уносят вверх.
+func _super_pi(_dt: float) -> void:
+	var t := state_t
+	vel = Vector3.ZERO
+	if t > 0.25 and t < 1.2 and int(t * 10) != int((t - _dt) * 10):
+		Sfx.play("select", 0.3, -2.0)
+		if level.has_method("spawn_bubble"):
+			level.spawn_bubble(self, chest() + Vector3(facing * 0.8, -0.2, randf_range(-0.6, 0.6)), Vector3(facing * randf_range(6.0, 9.0), randf_range(-0.5, 1.0), randf_range(-1.5, 1.5)))
+	if t > 1.4:
+		_end_super()
+
+
+# ------------------------------------------------------------------ ХОВЕРБАЙК
+
+func mount_bike() -> void:
+	riding = true
+	bike.visible = true
+	if state == S.CAR:
+		_to_robot()
+	set_state(S.IDLE)
+	Fx.burst(level, global_position + Vector3(0, 0.6, 0), Color("6af0ff"), 1.6, 0.3)
+
+
+func dismount_bike() -> void:
+	riding = false
+	bike.visible = false
+	model.position.y = 0
+
+
+func _ride_tick(dt: float) -> void:
+	var mv := _mv()
+	var sp := 8.0
+	vel.x = move_toward(vel.x, mv.x * sp, 40 * dt)
+	vel.z = move_toward(vel.z, mv.y * sp * 0.8, 40 * dt)
+	if state in [S.IDLE, S.WALK]:
+		if absf(mv.x) > 0.2:
+			facing = 1 if mv.x > 0 else -1
+		if _just("jump"):
+			vel.y = 12.0
+			position.y = 0.01
+			set_state(S.JUMP)
+			Sfx.play("jump")
+		elif _just("attack"):
+			_start_attack(0)
+		elif _just("super"):
+			_try_super()
+		elif state != S.WALK and mv.length() > 0.2:
+			set_state(S.WALK)
+	elif state == S.JUMP:
+		if _just("attack") and not air_attacked:
+			air_attacked = true
+			hit_done = false
+		if air_attacked and not hit_done:
+			if _hit_front(1.7, 12.0, Vector3(facing * 9.0, 6.0, 0), true) > 0:
+				hit_done = true
+		if on_ground() and state_t > 0.05:
+			air_attacked = false
+			set_state(S.IDLE)
+	elif state == S.ATTACK:
+		_attack_tick(dt)
+	elif state == S.SUPER:
+		_super_tick(dt)
 
 
 # ------------------------------------------------------------------ ЖИЗНИ
 
 func take_hit(attacker: Node, dmg: float, knock: Vector3, launch: bool, stun: float = 0.3) -> bool:
-	if state == S.SUPER or out or respawn_t >= 0.0:
+	if state == S.SUPER or out or merged or respawn_t >= 0.0:
 		return false
 	if state == S.CAR:
 		_to_robot()
+	if carrying and is_instance_valid(carrying):
+		carrying.drop()
+		carrying = null
+	if riding:
+		launch = false
 	var ok := super.take_hit(attacker, dmg, knock, launch, stun)
 	if ok:
 		Sfx.play("hurt", 0.1)
+		Fx.particles(level, chest(), Color("ff6a6a"), 8, 4.0, 0.35, 0.08)
 		if level:
 			level.shake(0.12)
 	return ok
@@ -580,20 +789,26 @@ func revive() -> void:
 
 func _bot_think(dt: float) -> void:
 	var v: Dictionary = Pads.virtual[device]
-	for a in ["attack", "jump", "dash", "super"]:
+	for a in ["attack", "jump", "dash", "super", "combine"]:
 		v[a] = false
 	_bot_t -= dt
 	var e: Fighter = level.nearest_enemy(self, 40.0)
 	if e == null:
 		v["move"] = Vector2(1, 0)
+		if riding and randf() < 0.05:
+			v["jump"] = true
 		return
 	var d := e.global_position - global_position
 	var want := Vector2(d.x - sign(d.x) * 1.1, d.z * 2.0)
 	v["move"] = want.normalized() if want.length() > 0.3 else Vector2(sign(d.x) * 0.2, 0)
-	if absf(d.x) < 1.6 and absf(d.z) < 0.6 and _bot_t <= 0.0:
+	if absf(d.x) < 1.7 and absf(d.z) < 0.6 and _bot_t <= 0.0:
 		v["attack"] = true
 		_bot_t = 0.12
+	if d.y > 1.0 and absf(d.x) < 2.0 and randf() < 0.1:
+		v["jump"] = true
 	if super_meter >= SUPER_COST and randf() < 0.02:
 		v["super"] = true
 	if randf() < 0.003:
 		v["dash"] = true
+	if randf() < 0.002:
+		v["combine"] = true

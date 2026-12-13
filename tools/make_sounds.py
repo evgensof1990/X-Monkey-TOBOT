@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Создаёт простые звуки и музыку для игры (8-битный стиль).
+"""Создаёт звуковые эффекты для игры (музыку делает tools/make_music.py).
 Запуск: python3 tools/make_sounds.py  (нужен только Python 3, без библиотек).
 Файлы появляются в assets/sfx/."""
 import math, os, random, struct, wave
@@ -88,68 +88,6 @@ def make_sfx():
     save("spawn", tone(200, 400, 0.15, "tri", 0.3))
 
 
-NOTES = {n: i for i, n in enumerate(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"])}
-
-
-def freq(note):
-    if note in ("-", "."):
-        return 0
-    name, octv = note[:-1], int(note[-1])
-    return 440.0 * 2 ** ((NOTES[name] + 12 * (octv - 4) - 9) / 12)
-
-
-def track(name, bpm, lead, bass, drums, loops=2):
-    step = 60.0 / bpm / 2  # восьмые
-    total = int(len(lead) * step * RATE)
-    buf = [0.0] * total
-    def put(start, samples):
-        for i, s in enumerate(samples):
-            j = start + i
-            if j < total:
-                buf[j] += s
-    for i, nt in enumerate(lead):
-        f = freq(nt)
-        if f:
-            put(int(i * step * RATE), tone(f, f, step * 0.9, "sq", 0.13, 0.6))
-    for i, nt in enumerate(bass):
-        f = freq(nt)
-        if f:
-            put(int(i * step * RATE), tone(f, f, step * 0.95, "tri", 0.3, 0.3))
-    for i, d in enumerate(drums):
-        if d == "k":
-            put(int(i * step * RATE), tone(120, 40, 0.12, "sin", 0.5))
-        elif d == "s":
-            put(int(i * step * RATE), noise(0.1, 0.25, 2, 0.4))
-        elif d == "h":
-            put(int(i * step * RATE), noise(0.03, 0.1, 3, 0.1))
-    save(name, buf * loops)
-
-
-def make_music():
-    # Собственные простые мелодии, сочинённые для этой игры.
-    lead = ("E5 . G5 . A5 . G5 E5 D5 . E5 . C5 . . . "
-            "E5 . G5 . A5 . C6 . B5 . A5 . G5 . . . "
-            "A5 . A5 G5 E5 . D5 . E5 . G5 . D5 . . . "
-            "C5 . D5 E5 G5 . E5 D5 C5 . D5 . C5 . . .").split()
-    bass = ("A2 . A3 . A2 . A3 . F2 . F3 . F2 . F3 . "
-            "C3 . C4 . C3 . C4 . G2 . G3 . G2 . G3 . ").split() * 2
-    drums = list("k.h.s.h.k.k.s.h." * 4)
-    track("music_level", 150, lead, bass, drums)
-    lead_b = ("E4 . E4 F4 E4 . D4 . E4 . . . B3 . . . " * 2 + "G4 . G4 A4 G4 . F4 . E4 . F4 . D#4 . . . " * 2).split()
-    bass_b = ("E2 E2 E3 E2 E2 E3 E2 E3 " * 4 + "C2 C2 C3 C2 B1 B1 B2 B1 " * 4).split()
-    drums_b = list("k.hsk.hsk.hsk.hs" * 4)
-    track("music_boss", 170, lead_b, bass_b, drums_b)
-    lead_t = ("C5 . E5 . G5 . C6 . B5 . G5 . A5 . . . "
-              "F5 . A5 . C6 . A5 . G5 . E5 . D5 . . . "
-              "C5 . E5 . G5 . C6 . D6 . C6 . A5 . G5 . "
-              "F5 . E5 . D5 . G4 . C5 . . . . . . . ").split()
-    bass_t = ("C3 . G3 . C3 . G3 . F2 . C3 . F2 . C3 . "
-              "A2 . E3 . A2 . E3 . G2 . D3 . G2 . D3 . ").split() * 2
-    drums_t = list("k...h...s...h..." * 4)
-    track("music_title", 120, lead_t, bass_t, drums_t)
-
-
 if __name__ == "__main__":
     make_sfx()
-    make_music()
     print("готово:", sorted(os.listdir(OUT)))

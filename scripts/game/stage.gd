@@ -138,3 +138,148 @@ static func build_platform(parent: Node3D, x0: float, x1: float) -> void:
 				Models.box(parent, Vector3(2.0, 0.6, 0.05), Vector3(x + 2, 0.8, -PLATFORM_HALF_WIDTH - 0.68), Models.glow(Color("6bff9a"), 1.5))
 		x += len
 		i += 1
+
+
+# ---------------------------------------------------------------- УРОВЕНЬ 2
+
+## Свет и фон для шахты на астероиде: тёплый оранжево-фиолетовый.
+static func build_mine_env(parent: Node3D) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("120a1c")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("a07a9a")
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.12
+	env.fog_enabled = true
+	env.fog_light_color = Color("3a2040")
+	env.fog_density = 0.008
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-60), deg_to_rad(-25), 0)
+	sun.light_energy = 1.1
+	sun.light_color = Color("ffe0c0")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40.0
+	parent.add_child(sun)
+	var rim := DirectionalLight3D.new()
+	rim.rotation = Vector3(deg_to_rad(-15), deg_to_rad(160), 0)
+	rim.light_energy = 0.6
+	rim.light_color = Color("c070ff")
+	parent.add_child(rim)
+	_stars(parent)
+
+
+## Коридор шахты: решётчатый пол, стены с трубами, лампы.
+static func build_mine(parent: Node3D, x0: float, x1: float) -> void:
+	var floor_a := Models.mat(Color("6a6470"), 0.7, 0.4)
+	var floor_b := Models.mat(Color("5a5462"), 0.7, 0.45)
+	var trim := Models.mat(Color("3a3444"), 0.7, 0.35)
+	var rock := Models.mat(Color("4a3a40"), 0.0, 0.95)
+	var pipe := Models.mat(Color("8a6a3a"), 0.8, 0.3)
+	var warn := Models.paint(Color("e0b020"))
+	var lamp := Models.glow(Color("ffb050"), 3.0)
+	var cyan := Models.glow(Color("38e0ff"), 2.5)
+	var w := PLATFORM_HALF_WIDTH * 2.0
+	var x := x0
+	var i := 0
+	while x < x1:
+		var len := 4.0
+		Models.box(parent, Vector3(len - 0.05, 0.4, w), Vector3(x + len / 2, -0.2, 0), floor_a if i % 2 == 0 else floor_b)
+		for k in 4:
+			Models.box(parent, Vector3(0.06, 0.02, w), Vector3(x + 0.5 + k, 0.005, 0), trim)
+		Models.box(parent, Vector3(len, 0.15, 0.3), Vector3(x + len / 2, 0.06, PLATFORM_HALF_WIDTH + 0.1), warn)
+		# Задняя стена со скалой, трубами и лампами
+		Models.box(parent, Vector3(len, 7.0, 0.6), Vector3(x + len / 2, 3.3, -PLATFORM_HALF_WIDTH - 0.5), trim)
+		Models.box(parent, Vector3(len - 0.4, 5.6, 0.1), Vector3(x + len / 2, 3.0, -PLATFORM_HALF_WIDTH - 0.15), floor_b)
+		Models.cyl(parent, 0.16, len, Vector3(x + len / 2, 1.2, -PLATFORM_HALF_WIDTH - 0.05), pipe, Vector3(0, 0, PI / 2))
+		Models.cyl(parent, 0.1, len, Vector3(x + len / 2, 1.6, -PLATFORM_HALF_WIDTH - 0.05), Models.mat(Color("5a7a8a"), 0.8, 0.3), Vector3(0, 0, PI / 2))
+		if i % 2 == 0:
+			Models.box(parent, Vector3(0.6, 0.2, 0.3), Vector3(x + 2, 4.6, -PLATFORM_HALF_WIDTH), lamp)
+		if i % 3 == 1:
+			Models.box(parent, Vector3(1.6, 1.0, 0.05), Vector3(x + 2, 2.8, -PLATFORM_HALF_WIDTH - 0.08), Models.glow(Color("40ff90"), 1.2))
+		if i % 4 == 2:
+			Models.box(parent, Vector3(2.0, 0.3, 0.05), Vector3(x + 2, 3.8, -PLATFORM_HALF_WIDTH - 0.08), cyan)
+		# Скалы под полом и сверху
+		Models.sph(parent, 2.2, Vector3(x + 2, -2.6, randf_range(-2, 2)), rock, Vector3(1.4, 0.8, 1.6))
+		Models.sph(parent, 2.4, Vector3(x + 2, 7.6, -PLATFORM_HALF_WIDTH - 1.0), rock, Vector3(1.4, 0.8, 1.0))
+		x += len
+		i += 1
+
+
+## Пол кабины лифта (без задней стены, чтобы была видна шахта).
+static func build_elevator_floor(parent: Node3D, x0: float, x1: float) -> void:
+	var w := PLATFORM_HALF_WIDTH * 2.0
+	Models.box(parent, Vector3(x1 - x0, 0.4, w), Vector3((x0 + x1) / 2.0, -0.2, 0), Models.mat(Color("5a5462"), 0.75, 0.35))
+	var x := x0
+	while x < x1:
+		Models.box(parent, Vector3(0.06, 0.02, w), Vector3(x, 0.005, 0), Models.mat(Color("3a3444"), 0.7, 0.35))
+		Models.box(parent, Vector3(0.8, 0.02, 0.1), Vector3(x + 1.0, 0.01, 0), Models.glow(Color("e0b020"), 1.5))
+		x += 2.0
+	Models.box(parent, Vector3(x1 - x0, 1.2, 0.6), Vector3((x0 + x1) / 2.0, -0.8, PLATFORM_HALF_WIDTH + 0.3), Models.mat(Color("3a3444"), 0.7, 0.35))
+
+
+## Шахта лифта: стены, которые «едут» вверх, пока лифт спускается.
+static func build_shaft(parent: Node3D) -> Node3D:
+	var shaft := Node3D.new()
+	shaft.name = "shaft"
+	parent.add_child(shaft)
+	var wall := Models.mat(Color("4a4252"), 0.6, 0.5)
+	var dark := Models.mat(Color("2a2432"), 0.6, 0.5)
+	var warn := Models.paint(Color("e0b020"))
+	var lamp := Models.glow(Color("ffb050"), 3.0)
+	for k in 12:
+		var y := -24.0 + k * 4.0
+		Models.box(shaft, Vector3(22.0, 3.9, 0.5), Vector3(0, y, -PLATFORM_HALF_WIDTH - 0.6), wall if k % 2 == 0 else dark)
+		Models.box(shaft, Vector3(22.0, 0.2, 0.6), Vector3(0, y + 1.95, -PLATFORM_HALF_WIDTH - 0.5), warn)
+		for s in [-1, 1]:
+			Models.box(shaft, Vector3(0.6, 3.9, 0.6), Vector3(9.5 * s, y, -PLATFORM_HALF_WIDTH - 0.2), dark)
+			Models.box(shaft, Vector3(0.3, 0.3, 0.3), Vector3(9.5 * s, y + 1.0, -PLATFORM_HALF_WIDTH + 0.15), lamp)
+		if k % 3 == 0:
+			var lbl := Label3D.new()
+			lbl.text = "Ярус %d" % (12 - k)
+			lbl.font_size = 96
+			lbl.pixel_size = 0.01
+			lbl.modulate = Color("ffd040")
+			lbl.position = Vector3(-4, y, -PLATFORM_HALF_WIDTH - 0.3)
+			shaft.add_child(lbl)
+	return shaft
+
+
+## Лифт: платформа с перилами и тросами.
+static func build_elevator(parent: Node3D) -> Node3D:
+	var el := Node3D.new()
+	el.name = "elevator"
+	parent.add_child(el)
+	var warn := Models.paint(Color("e0b020"))
+	var trim := Models.mat(Color("3a3444"), 0.7, 0.35)
+	Models.box(el, Vector3(18.0, 0.3, 0.3), Vector3(0, 0.05, PLATFORM_HALF_WIDTH + 0.15), warn)
+	for s in [-1, 1]:
+		Models.cyl(el, 0.08, 30.0, Vector3(8.8 * s, 15.0, -PLATFORM_HALF_WIDTH + 0.2), trim)
+		Models.box(el, Vector3(0.4, 1.4, 0.4), Vector3(8.8 * s, 0.7, -PLATFORM_HALF_WIDTH + 0.2), warn)
+	return el
+
+
+## Космический энергомост для полёта на ховербайках.
+static func build_highway(parent: Node3D, x0: float, x1: float) -> void:
+	var road := Models.glow(Color(0.25, 0.6, 1.0, 0.25), 1.2)
+	var line := Models.glow(Color("38e0ff"), 3.0)
+	var pink := Models.glow(Color("ff4fb0"), 3.0)
+	var rock := Models.mat(Color("5a4a50"), 0.0, 0.95)
+	var x := x0
+	var i := 0
+	while x < x1:
+		Models.box(parent, Vector3(6.0, 0.05, PLATFORM_HALF_WIDTH * 2.0), Vector3(x + 3.0, -0.6, 0), road)
+		Models.box(parent, Vector3(3.0, 0.03, 0.1), Vector3(x + 1.5, -0.55, 0), line)
+		Models.box(parent, Vector3(6.0, 0.1, 0.1), Vector3(x + 3.0, -0.55, PLATFORM_HALF_WIDTH), pink)
+		Models.box(parent, Vector3(6.0, 0.1, 0.1), Vector3(x + 3.0, -0.55, -PLATFORM_HALF_WIDTH), pink)
+		if i % 2 == 0:
+			var r := randf_range(1.0, 3.5)
+			Models.sph(parent, r, Vector3(x + randf_range(0, 6), randf_range(-6, 6), randf_range(-22, -9)), rock, Vector3(1, randf_range(0.6, 1.0), 1))
+		x += 6.0
+		i += 1

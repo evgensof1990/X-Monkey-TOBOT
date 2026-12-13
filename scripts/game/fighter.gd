@@ -23,6 +23,8 @@ var size := 1.0
 var heavy := false     # тяжёлые не отлетают от обычных ударов
 var damage_mult := 1.0
 var is_ape := false
+var flying := false     # летающие (ракетные мартышки) не падают
+var hover_y := 0.0
 
 ## Если true — летящий после удара враг сбивает других врагов (пинок Y).
 var projectile := false
@@ -35,6 +37,9 @@ var parts := {}
 var _meshes: Array[MeshInstance3D] = []
 var _flash_mat: StandardMaterial3D
 var shadow: MeshInstance3D
+var squash := 0.0
+var blend_speed := 16.0
+var _step_t := 0.0
 
 
 func _ready() -> void:
@@ -153,7 +158,9 @@ func _common(dt: float) -> void:
 			if projectile:
 				_projectile_check()
 			if on_ground() and state_t > 0.1 and vel.y <= 0.0:
-				vel = Vector3.ZERO
+				squash = 0.35
+				if level:
+					Fx.dust(level, global_position, 10, 0.25 * size)
 				projectile = false
 				_projectile_hit.clear()
 				set_state(S.DOWN)
@@ -196,7 +203,9 @@ func on_died() -> void:
 func _integrate(dt: float) -> void:
 	if state == S.GRABBED:
 		return
-	if not on_ground() or vel.y > 0.0:
+	if flying and state not in [S.AIR, S.DOWN, S.DEAD, S.GETUP]:
+		vel.y = (hover_y - position.y) * 4.0 if state != S.SPECIAL else vel.y
+	elif not on_ground() or vel.y > 0.0:
 		vel.y -= GRAVITY * dt
 	position += vel * dt
 	if position.y < 0.0:
@@ -213,7 +222,7 @@ func pose_name() -> String:
 		S.WALK:
 			return "walk"
 		S.JUMP:
-			return "jump"
+			return "jump" if vel.y > 0.0 else "fall"
 		S.HURT:
 			return "hurt"
 		S.AIR:
@@ -242,7 +251,19 @@ func _visuals(dt: float) -> void:
 	if state in [S.AIR, S.DOWN, S.DEAD]:
 		target_yaw = deg_to_rad(90.0) * facing
 	model.rotation.y = lerp_angle(model.rotation.y, target_yaw, minf(1.0, dt * 18.0))
-	Models.pose(parts, pose_name(), anim_t, pose_progress(), is_ape)
+	var pn := pose_name()
+	var fast := pn in ["punch", "punch2", "kick", "uppercut", "slam", "throw", "airkick"]
+	Models.pose(parts, pn, anim_t, pose_progress(), is_ape, minf(1.0, dt * (34.0 if fast else blend_speed)))
+	# Сжатие при приземлении и растяжение в прыжке
+	squash = move_toward(squash, 0.0, dt * 2.5)
+	var sq := squash * sin(minf(1.0, squash * 3.0) * PI * 0.5)
+	model.scale = Vector3(1.0 + sq * 0.5, 1.0 - sq * 0.6, 1.0 + sq * 0.5)
+	# Пыль от шагов
+	if pn in ["walk", "run"] and on_ground() and level:
+		_step_t -= dt
+		if _step_t <= 0.0:
+			_step_t = 0.28 if pn == "walk" else 0.2
+			Fx.dust(level, global_position, 3, 0.12 * size)
 	# Вспышка при ударе и мигание при неуязвимости
 	if flash_t > 0.0:
 		flash_t -= dt

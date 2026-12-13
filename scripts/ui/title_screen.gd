@@ -1,7 +1,7 @@
 extends Node3D
 ## Заставка: название игры, четыре героя на платформе и главное меню.
 
-const ITEMS := ["ИГРАТЬ", "НАСТРОЙКИ", "ВЫХОД"]
+const ITEMS := ["ИГРАТЬ", "УРОВЕНЬ 2", "НАСТРОЙКИ", "ВЫХОД"]
 
 var cam: Camera3D
 var robots: Array = []
@@ -23,14 +23,14 @@ func _ready() -> void:
 		var d := Heroes.data(Heroes.ORDER[i])
 		var parts := Models.build_robot(r, d)
 		r.scale = Vector3.ONE * float(d.size)
-		r.position = Vector3(-3.6 + i * 2.4, 0, 0.5)
+		r.position = Vector3(-5.5 + i * 2.2, 0, 0.5)
 		robots.append({"node": r, "parts": parts})
 	# Пара злобных мартышек сбоку
 	for i in 2:
 		var m := Node3D.new()
 		add_child(m)
 		var mp := Models.build_monkey(m, "small")
-		m.position = Vector3(6.0 + i * 1.3, 0, -1.0 + i)
+		m.position = Vector3(7.6 + i * 1.3, 0, -1.0 + i)
 		m.rotation.y = -0.9
 		robots.append({"node": m, "parts": mp, "ape": true})
 
@@ -49,12 +49,12 @@ func _ready() -> void:
 	var panel := ColorRect.new()
 	panel.color = Color(0.03, 0.03, 0.12, 0.6)
 	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	panel.position = Vector2(-230, -238)
-	panel.size = Vector2(460, 196)
+	panel.position = Vector2(-230, -300)
+	panel.size = Vector2(460, 258)
 	ui.add_child(panel)
 	list = UiKit.menu_list(ITEMS)
 	list.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	list.position = Vector2(-200, -228)
+	list.position = Vector2(-200, -290)
 	ui.add_child(list)
 	var hint := UiKit.label("Джойстик: стик — выбор, A — ОК.   Клавиатура: W/S и Enter", 20, Color("c8d0e8"), 6)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -67,7 +67,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
-	cam.position = Vector3(sin(t * 0.15) * 2.0, 1.4, 9.5)
+	cam.position = Vector3(sin(t * 0.15) * 2.0, 1.6, 11.5)
 	cam.look_at(Vector3(0, 0.6, 0), Vector3.UP)
 	for i in robots.size():
 		var r: Dictionary = robots[i]
@@ -89,8 +89,12 @@ func _physics_process(_dt: float) -> void:
 		Sfx.play("confirm", 0.0)
 		match idx:
 			0:
+				Game.start_level = 1
 				Game.goto("select")
 			1:
-				Game.goto("options")
+				Game.start_level = 2
+				Game.goto("select")
 			2:
+				Game.goto("options")
+			3:
 				get_tree().quit()

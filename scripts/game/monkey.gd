@@ -1,6 +1,22 @@
 class_name Monkey
 extends Fighter
-## Злые космические обезьяны. kind: "small" — мелкая, "big" — крупная.
+## Злые космические обезьяны и их умное поведение.
+## kind: small (мелкая), big (крупная), bomber (подрывник), ninja (ниндзя), jet (ракетная).
+##
+## Как думает обезьяна:
+## * выбирает сторону от героя, где меньше своих, и держится на дистанции, кружит и делает обманки;
+## * атакует по очереди (жетон атаки), чтобы не нападать толпой;
+## * отпрыгивает, когда герой замахивается рядом;
+## * мелкие прыгают в атаку издалека, подрывники кидают бомбы, ниндзя — бананаранг;
+## * сильно побитые иногда убегают и возвращаются.
+
+const KINDS := {
+	"small": {"hp": 32.0, "speed": 3.8, "dmg": 7.0, "reach": 1.3, "windup": 0.5, "size": 0.9, "points": 100, "dodge": 0.25, "leap": 0.35},
+	"big": {"hp": 95.0, "speed": 2.7, "dmg": 13.0, "reach": 1.7, "windup": 0.7, "size": 1.4, "points": 300, "dodge": 0.0, "leap": 0.0},
+	"bomber": {"hp": 40.0, "speed": 3.4, "dmg": 6.0, "reach": 1.2, "windup": 0.5, "size": 0.95, "points": 200, "dodge": 0.3, "leap": 0.0},
+	"ninja": {"hp": 55.0, "speed": 5.0, "dmg": 9.0, "reach": 1.4, "windup": 0.32, "size": 0.95, "points": 250, "dodge": 0.65, "leap": 0.25},
+	"jet": {"hp": 36.0, "speed": 4.5, "dmg": 8.0, "reach": 1.3, "windup": 0.4, "size": 0.9, "points": 200, "dodge": 0.0, "leap": 0.0},
+}
 
 var kind := "small"
 var speed := 3.4
@@ -9,39 +25,46 @@ var reach := 1.3
 var windup_time := 0.55
 var attack_cd := 1.0
 var points := 100
+var dodge_chance := 0.2
+var leap_chance := 0.0
 var target: Fighter = null
 var has_token := false
+var token_t := 0.0
 var laugh_t := 0.0
 var laugh_label: Label3D
-var _wander := Vector2.ZERO
-var _wander_t := 0.0
-var entering := 0.0   # время «выхода на сцену»
+var entering := 0.0
+var side := 1.0
+var side_t := 0.0
+var phase := 0.0
+var dodge_cd := 0.0
+var feint_t := 0.0
+var retreat_t := 0.0
+var retreated := false
+var leaping := false
+var move := ""       # особое действие: throw, boomerang, swoop, leap
+var _hit_done := false
 
 
 func setup(k: String) -> void:
 	kind = k
+	var c: Dictionary = KINDS.get(k, KINDS.small)
 	var d := Game.diff()
-	match k:
-		"small":
-			max_hp = 32.0
-			speed = 3.4
-			dmg = 7.0
-			reach = 1.3
-			windup_time = 0.55
-			size = 0.9
-			points = 100
-		"big":
-			max_hp = 95.0
-			speed = 2.6
-			dmg = 13.0
-			reach = 1.7
-			windup_time = 0.75
-			size = 1.4
-			points = 300
-			heavy = true
-	max_hp *= float(d.enemy_hp)
+	max_hp = float(c.hp) * float(d.enemy_hp)
 	hp = max_hp
-	attack_cd = randf_range(0.8, 1.6) / float(d.aggr)
+	speed = float(c.speed)
+	dmg = float(c.dmg)
+	reach = float(c.reach)
+	windup_time = float(c.windup) / sqrt(float(d.aggr))
+	size = float(c.size)
+	points = int(c.points)
+	dodge_chance = float(c.dodge) * float(d.aggr)
+	leap_chance = float(c.leap)
+	heavy = k == "big"
+	flying = k == "jet"
+	hover_y = 2.3
+	attack_cd = randf_range(0.6, 1.4) / float(d.aggr)
+	phase = randf() * TAU
+	side = 1.0 if randf() < 0.5 else -1.0
 
 
 func is_boss() -> bool:
@@ -56,8 +79,7 @@ func _ready() -> void:
 	add_child(model)
 	var inner := Node3D.new()
 	model.add_child(inner)
-	parts = Models.build_monkey(inner, kind if kind != "boss" else "boss")
-	inner.scale = Vector3.ONE * size
+	parts = _build(inner)
 	laugh_label = Label3D.new()
 	laugh_label.text = "ХА-ХА-ХА!"
 	laugh_label.font_size = 72
@@ -72,8 +94,14 @@ func _ready() -> void:
 	collect_meshes()
 
 
+func _build(inner: Node3D) -> Dictionary:
+	var p := Models.build_monkey(inner, kind)
+	inner.scale = Vector3.ONE * size
+	return p
+
+
 func laugh(t: float) -> void:
-	if is_dead() or state in [S.AIR, S.DOWN, S.DEAD]:
+	if is_dead() or state in [S.AIR, S.DOWN, S.DEAD, S.GRABBED]:
 		return
 	_drop_token()
 	laugh_t = t
@@ -84,18 +112,24 @@ func laugh(t: float) -> void:
 
 func take_hit(attacker: Node, d: float, knock: Vector3, launch: bool, stun: float = 0.3) -> bool:
 	if state == S.LAUGH and not launch and hp - d * damage_mult > 0.0:
-		# Хохочущий злодей не может увернуться — получает урон, но продолжает смеяться.
 		if not can_be_hit():
 			return false
 		hp -= d * damage_mult
 		flash_t = 0.1
 		position.x += sign(knock.x) * 0.1
 		return true
+	if state == S.GRABBED and has_meta("bubbled"):
+		flash_t = 0.1
+		return true
 	var ok := super.take_hit(attacker, d, knock, launch, stun)
 	if ok:
 		_drop_token()
+		move = ""
 		if randf() < 0.4:
 			Sfx.play("monkey", 0.2, -4.0)
+		if not retreated and hp < max_hp * 0.3 and randf() < 0.35 and not is_dead():
+			retreated = true
+			retreat_t = 1.6
 	return ok
 
 
@@ -116,24 +150,46 @@ func _tick(dt: float) -> void:
 		laugh_label.visible = false
 		damage_mult = 1.0
 	attack_cd -= dt
+	dodge_cd -= dt
+	if has_token:
+		token_t += dt
+		if token_t > 3.0 and state in [S.IDLE, S.WALK]:
+			_drop_token()
 	match state:
 		S.IDLE, S.WALK:
 			_think(dt)
+		S.JUMP:
+			if leaping and not _hit_done and vel.y < 2.0:
+				var n: int = level.hit_heroes(self, reach + 0.4, dmg * float(Game.diff().enemy_dmg), Vector3(facing * 6.0, 5.0, 0), true)
+				if n > 0:
+					_hit_done = true
+			if on_ground() and state_t > 0.05:
+				leaping = false
+				squash = 0.25
+				_drop_token()
+				set_state(S.IDLE)
 		S.WINDUP:
-			vel = Vector3.ZERO
+			vel = vel.move_toward(Vector3.ZERO, 20 * dt)
+			if target and is_instance_valid(target):
+				facing = 1 if target.global_position.x > global_position.x else -1
 			if state_t >= windup_time:
 				set_state(S.ATTACK)
 				Sfx.play("punch2", 0.2, -3.0)
+				vel = Vector3(facing * 2.5, 0, 0)
 		S.ATTACK:
-			if state_t > 0.06 and state_t - dt <= 0.06:
+			vel.x = move_toward(vel.x, 0, 15 * dt)
+			if state_t > 0.08 and state_t - dt <= 0.08:
 				_do_attack()
 			if state_t > 0.3:
 				set_state(S.RECOVER)
 		S.RECOVER:
-			if state_t > 0.45:
+			vel = Vector3.ZERO
+			if state_t > 0.4:
 				_drop_token()
-				attack_cd = randf_range(1.0, 2.2) / float(Game.diff().aggr)
+				attack_cd = randf_range(0.8, 1.8) / float(Game.diff().aggr)
 				set_state(S.IDLE)
+		S.SPECIAL:
+			_special(dt)
 		S.LAUGH:
 			laugh_label.visible = true
 			laugh_label.position.y = 2.3 * size + sin(anim_t * 10.0) * 0.1
@@ -148,56 +204,196 @@ func _tick(dt: float) -> void:
 func _do_attack() -> void:
 	var dm := dmg * float(Game.diff().enemy_dmg)
 	var launch := kind == "big"
+	Fx.swoosh(level, chest() + Vector3(facing * 0.5, -0.2, 0.2), facing, Color("ffd0a0"), 0.6 * size)
 	level.hit_heroes(self, reach, dm, Vector3(facing * (8.0 if launch else 3.0), 6.0 if launch else 0.0, 0), launch)
 
+
+# ------------------------------------------------------------------ МОЗГИ
 
 func _think(dt: float) -> void:
 	if entering > 0.0:
 		entering -= dt
 	target = level.nearest_hero(self)
 	if target == null:
-		vel = Vector3.ZERO
+		vel = vel.move_toward(Vector3.ZERO, 10 * dt)
 		if state != S.IDLE:
 			set_state(S.IDLE)
 		return
 	var tp := target.global_position
-	var side := 1.0 if global_position.x >= tp.x else -1.0
-	var want_x := tp.x + side * reach * 0.85
-	var dx := want_x - global_position.x
-	var dz := tp.z - global_position.z
-	var in_range := absf(global_position.x - tp.x) < reach + 0.1 and absf(dz) < 0.45
-	facing = 1 if tp.x > global_position.x else -1
-	if in_range and attack_cd <= 0.0 and level.take_token(self):
-		has_token = true
-		set_state(S.WINDUP)
+	var d := tp - global_position
+	var dist := Vector2(d.x, d.z).length()
+	facing = 1 if d.x > 0 else -1
+
+	# 1. Увернуться от замаха героя
+	if dodge_cd <= 0.0 and dist < 2.4 and target.state in [S.ATTACK, S.CAR] and randf() < dodge_chance * dt * 8.0:
+		dodge_cd = 1.4
+		_drop_token()
+		vel = Vector3(-sign(d.x) * 7.5, 7.0, randf_range(-3, 3))
+		position.y = 0.01
+		set_state(S.JUMP)
 		return
-	# Если в атаку пойти нельзя — держимся чуть в стороне и «кружим».
-	_wander_t -= dt
-	if _wander_t <= 0.0:
-		_wander_t = randf_range(0.8, 1.6)
-		_wander = Vector2(randf_range(-1, 1), randf_range(-1, 1))
-	var dir := Vector3(dx, 0, dz)
-	if not has_token and attack_cd > 0.0:
-		dir = Vector3(dx + side * 1.2 + _wander.x, 0, dz + _wander.y * 1.5)
-	# Не толпимся в одной точке
+
+	# 2. Отступление побитой обезьяны
+	if retreat_t > 0.0:
+		retreat_t -= dt
+		var away := Vector3(-d.x, 0, -d.z).normalized()
+		_walk_dir(away + Vector3(0, 0, sin(anim_t * 3.0) * 0.4), speed * 1.2)
+		return
+
+	# 3. Каждые пару секунд выбираем сторону, где меньше своих
+	side_t -= dt
+	if side_t <= 0.0:
+		side_t = randf_range(1.6, 2.8)
+		var l: int = level.count_side(target, -1.0, self)
+		var r: int = level.count_side(target, 1.0, self)
+		side = -1.0 if l < r else (1.0 if r < l else side)
+
+	# 4. Особые атаки на дистанции
+	if attack_cd <= 0.0 and move == "":
+		match kind:
+			"bomber":
+				if dist > 3.0 and dist < 9.0 and level.take_token(self, true):
+					has_token = true
+					token_t = 0.0
+					_start_special("throw")
+					return
+			"ninja":
+				if dist > 3.0 and dist < 8.0 and randf() < 0.5 and level.take_token(self, true):
+					has_token = true
+					token_t = 0.0
+					_start_special("boomerang")
+					return
+			"jet":
+				if dist < 9.0 and level.take_token(self):
+					has_token = true
+					token_t = 0.0
+					_start_special("swoop")
+					return
+		if leap_chance > 0.0 and dist > 2.6 and dist < 4.8 and absf(d.z) < 1.5 and randf() < leap_chance * dt * 4.0 and level.take_token(self):
+			has_token = true
+			token_t = 0.0
+			leaping = true
+			_hit_done = false
+			vel = Vector3(d.x * 1.6, 9.0, d.z * 1.6)
+			position.y = 0.01
+			Sfx.play("monkey", 0.2)
+			set_state(S.JUMP)
+			return
+
+	# 5. Ближний бой
+	var in_range := absf(d.x) < reach + 0.15 and absf(d.z) < 0.5
+	if kind != "bomber" and kind != "jet":
+		if in_range and attack_cd <= 0.0 and (has_token or level.take_token(self)):
+			has_token = true
+			token_t = 0.0
+			set_state(S.WINDUP)
+			return
+
+	# 6. Куда идти: с жетоном — вплотную, без — кружим на дистанции и делаем обманки
+	var want: Vector3
+	if kind == "bomber":
+		var keep := 6.0
+		want = tp + Vector3(side * keep, 0, sin(anim_t * 0.9 + phase) * 2.0)
+	elif kind == "jet":
+		want = tp + Vector3(side * 3.5, 0, sin(anim_t * 1.2 + phase) * 2.0)
+	elif has_token or attack_cd <= 0.0:
+		want = tp + Vector3(side * reach * 0.85, 0, 0)
+	else:
+		feint_t -= dt
+		var orbit := 2.8 + sin(anim_t * 0.7 + phase) * 0.6
+		if feint_t <= 0.0 and randf() < dt * 0.5:
+			feint_t = 0.6
+		if feint_t > 0.3:
+			orbit = 1.6
+		want = tp + Vector3(side * orbit, 0, sin(anim_t * 0.8 + phase) * 1.6)
+	var dir := want - global_position
+	dir.y = 0
+	# Не толпимся
 	for o in level.enemies:
-		if o == self:
+		if o == self or not is_instance_valid(o):
 			continue
 		var away: Vector3 = global_position - o.global_position
 		away.y = 0
-		var dist := away.length()
-		if dist < 1.0 and dist > 0.001:
-			dir += away.normalized() * (1.0 - dist) * 3.0
+		var dd := away.length()
+		if dd < 1.1 and dd > 0.001:
+			dir += away.normalized() * (1.1 - dd) * 4.0
 	var sp := speed * (1.4 if entering > 0.0 else 1.0)
-	if dir.length() > 0.25:
-		vel = dir.normalized() * sp
-		vel.z *= 0.8
-		if state != S.WALK:
-			set_state(S.WALK)
+	if dir.length() > 0.3:
+		_walk_dir(dir.normalized(), sp * clampf(dir.length() / 1.5, 0.45, 1.0))
 	else:
-		vel = Vector3.ZERO
+		vel = vel.move_toward(Vector3.ZERO, 15 * dt)
 		if state != S.IDLE:
 			set_state(S.IDLE)
+	facing = 1 if d.x > 0 else -1
+
+
+func _walk_dir(dir: Vector3, sp: float) -> void:
+	vel.x = dir.x * sp
+	vel.z = dir.z * sp * 0.85
+	if state != S.WALK:
+		set_state(S.WALK)
+
+
+func _start_special(m: String) -> void:
+	move = m
+	_hit_done = false
+	vel = Vector3.ZERO
+	set_state(S.SPECIAL)
+
+
+func _special(dt: float) -> void:
+	var t := state_t
+	match move:
+		"throw":
+			if t > 0.45 and not _hit_done:
+				_hit_done = true
+				if target and is_instance_valid(target):
+					var tp := target.global_position + target.vel * 0.5
+					var flight := 1.0
+					var v := Vector3((tp.x - global_position.x) / flight, 13.0, (tp.z - global_position.z) / flight)
+					var b: Item = level.spawn_item("bomb", global_position + Vector3(facing * 0.4, 1.6, 0))
+					b.throw(self, v)
+					b.fuse = 1.6
+					Sfx.play("whoosh", 0.2, -4.0)
+			if t > 0.8:
+				_finish_special()
+		"boomerang":
+			if t > 0.3 and not _hit_done:
+				_hit_done = true
+				if target and is_instance_valid(target):
+					var b: Item = level.spawn_item("boomerang", global_position + Vector3(facing * 0.5, 1.2, 0))
+					var dv := (target.global_position - global_position)
+					dv.y = 0
+					b.owner_f = self
+					b.team = 1
+					b.vel = dv.normalized() * 10.0
+					b.state = "flying"
+					Sfx.play("whoosh", 0.1)
+			if t > 0.6:
+				_finish_special()
+		"swoop":
+			# Ракетная мартышка пикирует на героя
+			if not target or not is_instance_valid(target):
+				_finish_special()
+				return
+			if t < 0.5:
+				vel = Vector3(0, 2.0, 0)
+				facing = 1 if target.global_position.x > global_position.x else -1
+			elif t < 1.3:
+				var to := target.chest() + Vector3(0, -0.6, 0) - global_position
+				vel = to.normalized() * 11.0
+				if not _hit_done and to.length() < 1.2:
+					_hit_done = true
+					target.take_hit(self, dmg * float(Game.diff().enemy_dmg), Vector3(facing * 6.0, 4.0, 0), false, 0.4)
+			else:
+				_finish_special()
+
+
+func _finish_special() -> void:
+	move = ""
+	_drop_token()
+	attack_cd = randf_range(1.4, 2.6) / float(Game.diff().aggr)
+	set_state(S.IDLE)
 
 
 func pose_name() -> String:
@@ -206,10 +402,30 @@ func pose_name() -> String:
 			return "punch"
 		S.RECOVER:
 			return "idle"
+		S.SPECIAL:
+			match move:
+				"throw", "boomerang":
+					return "windup" if state_t < (0.45 if move == "throw" else 0.3) else "throw"
+				"swoop":
+					return "jump"
+		S.JUMP:
+			return "jump" if leaping else "fall"
+		S.WALK:
+			return "run" if vel.length() > speed * 0.9 else "walk"
+	if flying and state in [S.IDLE, S.WALK]:
+		return "fall"
 	return super.pose_name()
 
 
 func pose_progress() -> float:
 	if state == S.ATTACK:
 		return clampf(state_t / 0.3, 0, 1)
+	if state == S.SPECIAL:
+		return clampf((state_t - 0.3) / 0.4, 0, 1)
 	return super.pose_progress()
+
+
+func _visuals(dt: float) -> void:
+	super._visuals(dt)
+	if flying and state not in [S.AIR, S.DOWN, S.DEAD] and level and int(anim_t * 20) % 3 == 0:
+		Fx.particles(level, global_position + Vector3(0, 0.6, 0), Color("ffa030"), 2, 2.0, 0.3, 0.07, -6.0)

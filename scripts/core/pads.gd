@@ -3,11 +3,11 @@ extends Node
 ## Устройство — это число: -1 клавиатура 1, -2 клавиатура 2, 0..N номер джойстика.
 ##
 ## Джойстик Xbox:  A — прыжок, X — удар, B — превращение в машину,
-##                 Y (или RB) — суперудар, Start — пауза.
+##                 Y (или RB) — суперудар, LB — соединиться в большого тобота, Start — пауза.
 ## Клавиатура 1:   WASD — ходьба, J — удар, K или Пробел — прыжок,
-##                 L — машина, I — суперудар, Enter/Esc — пауза.
+##                 L — машина, I — суперудар, O — соединение, Enter/Esc — пауза.
 ## Клавиатура 2:   Стрелки, Num1/, — удар, Num2/. — прыжок,
-##                 Num3// — машина, Num5/; — суперудар, NumEnter — пауза.
+##                 Num3// — машина, Num5/; — суперудар, Num6/' — соединение, NumEnter — пауза.
 
 const KB1 := -1
 const KB2 := -2
@@ -107,13 +107,14 @@ func _read(dev: int) -> Dictionary:
 	s["up"] = mv.y < -0.5
 	s["down"] = mv.y > 0.5
 	if virtual.has(dev):
-		for a in ["attack", "jump", "dash", "super", "start", "back"]:
+		for a in ["attack", "jump", "dash", "super", "combine", "start", "back"]:
 			s[a] = bool(virtual[dev].get(a, false))
 	elif dev == KB1:
 		s["attack"] = _k(KEY_J) or _k(KEY_F)
 		s["jump"] = _k(KEY_K) or _k(KEY_SPACE)
 		s["dash"] = _k(KEY_L) or _k(KEY_G)
 		s["super"] = _k(KEY_I) or _k(KEY_H)
+		s["combine"] = _k(KEY_O)
 		s["start"] = _k(KEY_ENTER) or _k(KEY_ESCAPE)
 		s["back"] = _k(KEY_ESCAPE) or _k(KEY_BACKSPACE)
 	elif dev == KB2:
@@ -121,12 +122,14 @@ func _read(dev: int) -> Dictionary:
 		s["jump"] = _k(KEY_KP_2) or _k(KEY_PERIOD)
 		s["dash"] = _k(KEY_KP_3) or _k(KEY_SLASH)
 		s["super"] = _k(KEY_KP_5) or _k(KEY_SEMICOLON)
+		s["combine"] = _k(KEY_KP_6) or _k(KEY_APOSTROPHE)
 		s["start"] = _k(KEY_KP_ENTER)
 		s["back"] = _k(KEY_KP_0)
 	else:
 		s["attack"] = _j(dev, JOY_BUTTON_X)
 		s["jump"] = _j(dev, JOY_BUTTON_A)
-		s["dash"] = _j(dev, JOY_BUTTON_B) or _j(dev, JOY_BUTTON_LEFT_SHOULDER)
+		s["dash"] = _j(dev, JOY_BUTTON_B)
+		s["combine"] = _j(dev, JOY_BUTTON_LEFT_SHOULDER) or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT) > 0.6
 		s["super"] = _j(dev, JOY_BUTTON_Y) or _j(dev, JOY_BUTTON_RIGHT_SHOULDER) \
 			or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.6
 		s["start"] = _j(dev, JOY_BUTTON_START)

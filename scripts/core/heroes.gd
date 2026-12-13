@@ -1,7 +1,7 @@
 class_name Heroes
 ## Описание четырёх героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
 
-const ORDER := ["T", "X", "D", "Y"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi"]
 
 
 static func data(id: String) -> Dictionary:
@@ -35,6 +35,26 @@ static func data(id: String) -> Dictionary:
 				"super_name": "Щекотка и скорость",
 				"desc": "Самый быстрый. Удары слабее, но очень частые.",
 				"super_desc": "Забегает злодею за спину и щекочет! Злодей хохочет и не может драться.",
+			}
+		"Z":
+			return {
+				"id": "Z", "name": "Тобот Z",
+				"primary": Color("e02a2a"), "secondary": Color("f2f2f2"), "dark": Color("2a2c34"),
+				"glass": Color("a8d8ff"), "eye": Color("ffd23a"),
+				"car": "minivan", "speed": 5.0, "power": 1.2, "hp": 120.0, "size": 1.06,
+				"super_name": "Турбо-торнадо",
+				"desc": "Крепкий и надёжный, как семейный минивэн. Держит удар.",
+				"super_desc": "Раскручивается в красный вихрь, затягивает злодеев и подбрасывает их в небо!",
+			}
+		"Pi":
+			return {
+				"id": "Pi", "name": "Тобот Pi",
+				"primary": Color("ff6fb4"), "secondary": Color("fff0f8"), "dark": Color("5a2a48"),
+				"glass": Color("ffd0f0"), "eye": Color("7af0ff"),
+				"car": "coupe", "speed": 6.0, "power": 0.95, "hp": 100.0, "size": 0.96,
+				"super_name": "Пузырь-ловушка",
+				"desc": "Ловкая и хитрая. Хороша против толпы.",
+				"super_desc": "Выпускает большие розовые пузыри: злодеи застревают в них и улетают вверх!",
 			}
 		_:
 			return {

@@ -1,0 +1,6 @@
+# Godot служебные папки
+.godot/
+*.import.tmp
+export/
+*.translation
+.DS_Store

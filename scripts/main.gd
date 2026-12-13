@@ -46,3 +46,4 @@ func show_screen(screen: String, data: Dictionary = {}) -> void:
 		s.setup(data)
 	add_child(s)
 	current = s
+	Game.tune_scene(s)

@@ -163,6 +163,7 @@ func _ready() -> void:
 	add_child(hud)
 	_build_pause()
 	hud.banner(String(cfg.name), 2.5)
+	_warmup()
 
 	if level_id == 2:
 		phase = "elevator"
@@ -190,6 +191,90 @@ func _ready() -> void:
 		for h in heroes:
 			h.position.x += cam_x
 		_update_camera(1.0)
+
+
+## «Разогрев»: в первые кадры уровня под тёмной заставкой показываем камере
+## всех обезьян, босса, машины героев и эффекты этого уровня. Видеокарта
+## заранее готовит для них шейдеры, и потом игра не подвисает,
+## когда кто-то из них впервые появляется на экране.
+func _warmup() -> void:
+	var kinds := {}
+	for w in cfg.waves:
+		for g in w.groups:
+			for k in g[1]:
+				kinds[String(k)] = true
+	for g in cfg.get("elevator", []):
+		for k in g[1]:
+			kinds[String(k)] = true
+	for g in cfg.get("hover_waves", []):
+		for k in g[1]:
+			kinds[String(k)] = true
+	kinds["small"] = true
+	match level_id:
+		1:
+			kinds["boss"] = true
+		3:
+			kinds["magmaboss"] = true
+	var cover := CanvasLayer.new()
+	cover.layer = 90
+	var bg := ColorRect.new()
+	bg.color = Color("06070f")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(bg)
+	var lbl := UiKit.label("ЗАГРУЗКА...", 48, Color("ffe14a"), 10)
+	lbl.set_anchors_preset(Control.PRESET_CENTER)
+	lbl.size = Vector2(600, 80)
+	lbl.position = Vector2(-300, -40)
+	cover.add_child(lbl)
+	add_child(cover)
+	var warm := Node3D.new()
+	add_child(warm)
+	warm.position = Vector3(cam_x, 0, 0)
+	var x := -6.0
+	for k in kinds:
+		var n := Node3D.new()
+		warm.add_child(n)
+		n.position = Vector3(x, 0, 0)
+		x += 1.2
+		if k == "walker":
+			Models.build_walker(n)
+		else:
+			Models.build_monkey(n, String(k))
+	if level_id == 2:
+		var gs := Node3D.new()
+		warm.add_child(gs)
+		gs.position = Vector3(0, 3, -2)
+		Models.build_gunship(gs)
+		var hb := Node3D.new()
+		warm.add_child(hb)
+		Models.build_hoverbike(hb, Color("ff4fb0"))
+	for h in heroes:
+		var c := Node3D.new()
+		warm.add_child(c)
+		c.position = Vector3(x, 0, 1)
+		x += 2.0
+		Models.build_car(c, h.data)
+	var b := Node3D.new()
+	warm.add_child(b)
+	Models.build_bomb(b)
+	for c in [Color("fff27a"), Color("ff6a10")]:
+		Fx.spark(warm, warm.position + Vector3(0, 1, 0), c)
+		Fx.burst(warm, warm.position + Vector3(1, 1, 0), c, 1.0, 0.2)
+		Fx.ring(warm, warm.position, c, 1.0, 0.2)
+		Fx.particles(warm, warm.position + Vector3(0, 1, 0), c, 4)
+	Fx.dust(warm, warm.position)
+	Fx.text(warm, warm.position + Vector3(0, 2, 0), "!", Color.WHITE, 96, 0.1)
+	if level_id == 3:
+		var lava := Node3D.new()
+		warm.add_child(lava)
+		Models.sph(lava, 0.5, Vector3(0, 1, 1), Stage.lava_mat(0.6, 4.0))
+	for i in 3:
+		await get_tree().process_frame
+	warm.queue_free()
+	var tw := cover.create_tween()
+	tw.tween_property(bg, "color:a", 0.0, 0.25)
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(cover.queue_free)
 
 
 func _build_end_gate(x0: float) -> void:

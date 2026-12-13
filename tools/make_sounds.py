@@ -88,6 +88,22 @@ def make_sfx():
     save("spawn", tone(200, 400, 0.15, "tri", 0.3))
 
 
+def make_skid():
+    """Визг шин при заносе: дрожащий свист + шипение."""
+    n = int(0.4 * RATE)
+    rnd = random.Random(7)
+    out, ph, prev = [], 0.0, 0.0
+    for i in range(n):
+        t = i / RATE
+        f = 980 + 60 * math.sin(2 * math.pi * 23 * t) + 40 * math.sin(2 * math.pi * 7 * t)
+        ph += f / RATE
+        prev = prev * 0.3 + rnd.uniform(-1, 1) * 0.7
+        e = min(1.0, t / 0.03) * min(1.0, (n - i) / (0.12 * RATE))
+        out.append((math.sin(2 * math.pi * ph) * 0.22 + prev * 0.18) * e)
+    save("skid", out)
+
+
 if __name__ == "__main__":
     make_sfx()
+    make_skid()
     print("готово:", sorted(os.listdir(OUT)))

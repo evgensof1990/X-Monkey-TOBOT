@@ -3,7 +3,7 @@ extends Node
 
 const NAMES := ["punch", "punch2", "kick", "hit", "jump", "land", "transform", "engine",
 	"super", "energy", "whoosh", "boom", "ko", "monkey", "roar", "select", "confirm",
-	"hurt", "win", "tickle", "spawn"]
+	"hurt", "win", "tickle", "spawn", "skid"]
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []

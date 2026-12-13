@@ -9,8 +9,8 @@ extends Node3D
 const MAX_PLAYERS := 3
 const STAND_POS := [Vector3(-3.6, 0, 0), Vector3(3.6, 0, 0), Vector3(0, 0, -1.6)]
 const PLAYER_COL := [Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")]
-const CARD := Vector2(104, 122)
-const GAP := 10.0
+const CARD := Vector2(82, 90)
+const GAP := 18.0
 const CAR_NAMES := {
 	"tractor": "Трактор", "suv": "Джип", "mini": "Мини", "sport": "Спорткар",
 	"minivan": "Минивэн", "lambo": "Суперкар", "cross": "Кроссовер", "heli": "Вертолёт",
@@ -146,7 +146,7 @@ func _build_ui() -> void:
 	ui.add_child(title)
 
 	var n := Heroes.ORDER.size()
-	var rows := int(ceil(n / 8.0))
+	var rows := 2 if n > 4 else 1
 	cols = int(ceil(float(n) / rows))
 	var grid_w := cols * CARD.x + (cols - 1) * GAP
 	var grid := Control.new()
@@ -167,11 +167,11 @@ func _build_ui() -> void:
 		sb.shadow_size = 6
 		panel.add_theme_stylebox_override("panel", sb)
 		grid.add_child(panel)
-		var shine := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(6, 6), Vector2(CARD.x - 12, 30))
+		var shine := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(5, 5), Vector2(CARD.x - 10, 22))
 		panel.add_child(shine)
-		var letter := UiKit.label(String(d.id), 60, d.eye if d.id != "T" else Color("1d3a12"), 8)
-		letter.position = Vector2(0, 4)
-		letter.size = Vector2(CARD.x, 80)
+		var letter := UiKit.label(String(d.id), 44, d.eye if d.id != "T" else Color("1d3a12"), 7)
+		letter.position = Vector2(0, 2)
+		letter.size = Vector2(CARD.x, 62)
 		panel.add_child(letter)
 		var strip := Panel.new()
 		var ss := StyleBoxFlat.new()
@@ -179,12 +179,13 @@ func _build_ui() -> void:
 		ss.corner_radius_bottom_left = 12
 		ss.corner_radius_bottom_right = 12
 		strip.add_theme_stylebox_override("panel", ss)
-		strip.position = Vector2(0, CARD.y - 34)
-		strip.size = Vector2(CARD.x, 34)
+		strip.position = Vector2(0, CARD.y - 26)
+		strip.size = Vector2(CARD.x, 26)
 		panel.add_child(strip)
-		var nm := UiKit.label(String(CAR_NAMES.get(String(d.car), "")), 16, Color.WHITE, 5)
-		nm.position = Vector2(0, CARD.y - 34)
-		nm.size = Vector2(CARD.x, 34)
+		var nm := UiKit.label(String(CAR_NAMES.get(String(d.car), "")), 13, Color.WHITE, 4)
+		nm.position = Vector2(0, CARD.y - 26)
+		nm.size = Vector2(CARD.x, 26)
+		nm.clip_text = true
 		panel.add_child(nm)
 		var frames: Array = []
 		for p in MAX_PLAYERS:
@@ -192,7 +193,7 @@ func _build_ui() -> void:
 			var fs := StyleBoxFlat.new()
 			fs.draw_center = false
 			fs.border_color = PLAYER_COL[p]
-			fs.set_border_width_all(6)
+			fs.set_border_width_all(5)
 			fs.set_corner_radius_all(16)
 			fs.expand_margin_left = 7.0
 			fs.expand_margin_right = 7.0
@@ -202,17 +203,17 @@ func _build_ui() -> void:
 			f.size = CARD
 			f.visible = false
 			panel.add_child(f)
-			var tag := UiKit.label("%dИ" % (p + 1), 16, Color.WHITE, 5)
-			tag.position = Vector2([-4.0, CARD.x - 30.0, CARD.x / 2.0 - 17.0][p], -14)
-			tag.size = Vector2(34, 22)
+			var tag := UiKit.label("%dИ" % (p + 1), 13, Color.WHITE, 4)
+			tag.position = Vector2([-6.0, CARD.x - 26.0, CARD.x / 2.0 - 16.0][p], -13)
+			tag.size = Vector2(32, 18)
 			f.add_child(tag)
 			frames.append(f)
-		var ready := UiKit.label("ГОТОВ!", 18, Color("ffe14a"), 6)
-		ready.position = Vector2(0, -42)
-		ready.size = Vector2(CARD.x, 24)
+		var ready := UiKit.label("ГОТОВ!", 15, Color("ffe14a"), 5)
+		ready.position = Vector2(0, CARD.y - 26)
+		ready.size = Vector2(CARD.x, 26)
 		ready.visible = false
 		panel.add_child(ready)
-		cards.append({"panel": panel, "frames": frames, "ready": ready})
+		cards.append({"panel": panel, "frames": frames, "ready": ready, "car": nm})
 
 	for p in MAX_PLAYERS:
 		var l := UiKit.label("", 20, Color.WHITE, 7)
@@ -369,6 +370,7 @@ func _refresh(pop: bool = false) -> void:
 				if slots[p].locked:
 					locked_here = true
 		(c.ready as Label).visible = locked_here
+		(c.car as Label).visible = not locked_here
 		var pn: Panel = c.panel
 		pn.scale = Vector2.ONE * (1.1 if any_here else 1.0)
 		pn.modulate = Color.WHITE if any_here or slots.is_empty() else Color(0.75, 0.75, 0.82)

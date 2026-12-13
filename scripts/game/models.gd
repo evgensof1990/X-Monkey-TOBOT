@@ -1382,7 +1382,7 @@ static func pose(parts: Dictionary, name: String, t: float, p: float = 0.0, ape:
 			ll.x = -0.4
 			sl.x = 0.4
 			lr.x = 0.3
-		"carry":
+		"carry", "carry_walk":
 			al = Vector3(-2.9, 0, 0.25)
 			ar = Vector3(-2.9, 0, -0.25)
 			fl.x = -0.6

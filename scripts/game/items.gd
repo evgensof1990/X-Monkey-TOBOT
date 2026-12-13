@@ -46,16 +46,10 @@ func _ready() -> void:
 			Models.sph(model, 0.5, Vector3.ZERO, Models.glow(Color(1, 0.4, 0.2, 0.3), 2.0))
 			life = 4.0
 		"battery":
-			Models.cyl(model, 0.22, 0.55, Vector3(0, 0.45, 0), Models.paint(Color("38d860")))
-			Models.cyl(model, 0.1, 0.1, Vector3(0, 0.78, 0), Models.mat(Color("d8dce4"), 0.9, 0.2))
-			Models.box(model, Vector3(0.24, 0.07, 0.05), Vector3(0, 0.45, 0.22), Models.glow(Color.WHITE, 2.0))
-			Models.box(model, Vector3(0.07, 0.24, 0.05), Vector3(0, 0.45, 0.22), Models.glow(Color.WHITE, 2.0))
+			Models.build_medkit(model)
 			life = 12.0
 		"crate":
-			Models.box(model, Vector3(1.0, 1.0, 1.0), Vector3(0, 0.5, 0), Models.mat(Color("8a6a3a"), 0.1, 0.8), Vector3.ZERO, 0.06)
-			for i in 2:
-				Models.box(model, Vector3(1.04, 0.1, 1.04), Vector3(0, 0.15 + i * 0.7, 0), Models.mat(Color("4a4e58"), 0.8, 0.3))
-			Models.box(model, Vector3(0.5, 0.4, 0.02), Vector3(0, 0.5, 0.51), Models.glow(Color("ff3030"), 1.2))
+			Models.build_crate(model)
 			hp = 2
 	_shadow = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -204,8 +198,8 @@ func _physics_process(dt: float) -> void:
 		"energy":
 			_energy(dt)
 		"battery":
-			model.rotation.y += dt * 2.0
-			model.position.y = 0.1 + sin(t * 3.0) * 0.08
+			model.rotation.y += dt * 1.6
+			model.position.y = 0.12 + sin(t * 3.0) * 0.07
 			for h in level.heroes_in_radius(global_position, 0.9):
 				h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.4)
 				Fx.text(level, h.chest() + Vector3(0, 1.2, 0), "+ЗДОРОВЬЕ", Color("5aff7a"), 64, 0.8)

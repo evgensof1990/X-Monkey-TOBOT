@@ -27,6 +27,8 @@ func _ready() -> void:
 		if args.has("--v8-heroes"):
 			a = "P"
 			b = "L"
+		if args.has("--train"):
+			a = "E"
 		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
 		if args.has("--three"):
 			Pads.virtual[102] = {}

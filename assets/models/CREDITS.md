@@ -39,6 +39,7 @@
 * `patrol.glb` (Тобот P) — "Patrol Bot" (https://sketchfab.com/3d-models/patrol-bot-7303f2cc0edf40cdad2c93a45df4de47) by rhys_ICE_P.
 * `medic.glb` (Тобот L) — "Medical Assistance Bot" (https://sketchfab.com/3d-models/medical-assistance-bot-cb494908e11543699d682bb2c71f0817) by SlagPerch 3D.
 * `b_tank.glb` (Тобот B) — "Mech bot" (https://sketchfab.com/3d-models/mech-bot-05d0256833024ce1b8e55f719207b0b5) by supFOLLOWboy.
+* `r_train.glb` (Тобот E) — "Unstable Robot" (https://sketchfab.com/3d-models/unstable-robot-d2e312bfaa6740af94bf7432d5e2faa5) by kalsloos.
 
 ## Машины новых тоботов (`assets/models/cars/`)
 
@@ -47,6 +48,7 @@
 * `moped.glb` (Тобот P) — "Honda Monkey 125 2019 | www.vecarz.com" (https://sketchfab.com/3d-models/honda-monkey-125-2019-wwwvecarzcom-fbfe8ea6ecd349c9a827541bccaf351b) by vecarz, лицензия CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/) — только некоммерческое использование.
 * `plane.glb` (Тобот L) — "L-39 Chibi" (https://sketchfab.com/3d-models/l-39-chibi-2dbbb360194b48569cae75ce8a65a9da) by Oleh, CC BY 4.0.
 * `tank.glb` (Тобот B) — "Tank Tiger 2" (https://sketchfab.com/3d-models/tank-tiger-2-f23650309a294143a7811737ca314219) by maximus0075550, CC BY 4.0.
+* `train.glb` (Тобот E) — "Train - Intercity 125 Executive with Buffers" (https://sketchfab.com/3d-models/train-intercity-125-executive-with-buffers-d42ffaa6d0d14f7fadad06e000d6d2a3) by timblewee, CC BY 4.0.
 
 ## Злодеи (`assets/models/monkeys/`)
 

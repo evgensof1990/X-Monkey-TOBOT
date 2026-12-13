@@ -174,6 +174,7 @@ static func ring(parent: Node, pos: Vector3, color: Color, radius: float, dur: f
 
 static func text(parent: Node, pos: Vector3, msg: String, color: Color = Color("ffe14a"), size: int = 96, dur: float = 0.9) -> void:
 	var l := Label3D.new()
+	l.font = UiKit.title_font()
 	l.text = msg
 	l.font_size = size
 	l.pixel_size = 0.006

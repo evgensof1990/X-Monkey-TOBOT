@@ -566,7 +566,12 @@ const CAR_MODELS := {
 	"moped": "res://assets/models/cars/moped.glb",
 	"plane": "res://assets/models/cars/plane.glb",
 	"tank": "res://assets/models/cars/tank.glb",
+	"train": "res://assets/models/cars/train.glb",
 }
+
+
+## Машины, у которых модель повёрнута задом наперёд.
+const CAR_FLIP := ["plane"]
 
 
 static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
@@ -581,6 +586,8 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 		inst.position.y = 0.45
 	elif String(d.car) == "plane":
 		inst.position.y = 0.7      # самолёт летит низко над полом
+	if String(d.car) in CAR_FLIP:
+		inst.rotation.y = PI       # модель смотрела назад — разворачиваем носом вперёд
 	var mp := paint(d.primary)
 	var m2 := mat(Color("2a2e36"), 0.6, 0.4)
 	var mg := mat(Color(d.glass.r * 0.08, d.glass.g * 0.1, d.glass.b * 0.15), 0.75, 0.03)
@@ -854,14 +861,136 @@ static func build_hoverbike(root: Node3D, c: Color) -> Dictionary:
 	return {"bike": bike, "flames": flames}
 
 
+## Материал с текстурами из assets/textures (их делает tools/make_textures.py).
+## Текстура ложится «трипланарно» — по всем сторонам без развёртки.
+static func tex_mat(name: String, tint: Color = Color.WHITE, metal: float = 0.0, rough: float = 0.75, tex_scale: float = 1.0) -> StandardMaterial3D:
+	var key := "tex|%s|%s|%s|%s|%s" % [name, tint.to_html(), metal, rough, tex_scale]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/textures/%s_albedo.png" % name)
+	m.albedo_color = tint
+	var nrm := "res://assets/textures/%s_normal.png" % name
+	if ResourceLoader.exists(nrm):
+		m.normal_enabled = true
+		m.normal_texture = load(nrm)
+		m.normal_scale = 1.2
+	var orm := "res://assets/textures/%s_orm.png" % name
+	if ResourceLoader.exists(orm):
+		m.roughness_texture = load(orm)
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.metallic_texture = load(orm)
+		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	m.metallic = metal
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_scale = Vector3.ONE * tex_scale
+	_mat_cache[key] = m
+	return m
+
+
+## Бомба: старое чугунное ядро с латунной горловиной и тлеющим фитилём.
 static func build_bomb(root: Node3D) -> Dictionary:
 	var b := pivot(root, Vector3.ZERO, "bomb")
-	sph(b, 0.26, Vector3(0, 0.26, 0), mat(Color("1d1f28"), 0.5, 0.35))
-	cyl(b, 0.07, 0.1, Vector3(0, 0.53, 0), mat(Color("8a8f9c"), 0.8, 0.3))
-	box(b, Vector3(0.03, 0.12, 0.03), Vector3(0.03, 0.62, 0), mat(Color("c8b48a"), 0.0, 0.9), Vector3(0, 0, -0.4))
-	var spark := sph(b, 0.06, Vector3(0.07, 0.69, 0), glow(Color("ffb03a"), 5.0))
-	box(b, Vector3(0.2, 0.08, 0.02), Vector3(0, 0.3, 0.255), glow(Color("ff3030"), 1.5))
+	var iron := tex_mat("iron", Color(1, 1, 1), 1.0, 1.0, 2.0)
+	var brass := mat(Color("b08a3a"), 0.9, 0.32)
+	var rope := mat(Color("a8875a"), 0.0, 0.95)
+	sph(b, 0.27, Vector3(0, 0.27, 0), iron)
+	# пояс с заклёпками
+	torus(b, 0.262, 0.29, Vector3(0, 0.27, 0), tex_mat("metal", Color(0.8, 0.8, 0.85), 0.8, 0.45, 3.0))
+	for i in 8:
+		var a := i * TAU / 8.0
+		sph(b, 0.022, Vector3(cos(a) * 0.29, 0.27, sin(a) * 0.29), brass)
+	# горловина
+	cyl(b, 0.085, 0.09, Vector3(0, 0.55, 0), brass)
+	torus(b, 0.06, 0.1, Vector3(0, 0.6, 0), brass)
+	# фитиль из трёх изогнутых кусочков верёвки
+	var p := Vector3(0, 0.6, 0)
+	var dirs := [Vector3(0.02, 0.07, 0), Vector3(0.04, 0.06, 0), Vector3(0.06, 0.03, 0)]
+	for d in dirs:
+		var seg := cyl(b, 0.018, d.length(), p + d * 0.5, rope)
+		seg.look_at_from_position(seg.position, seg.position + d, Vector3.FORWARD if absf(d.normalized().y) > 0.99 else Vector3.UP)
+		seg.rotate_object_local(Vector3.RIGHT, PI / 2)
+		p += d
+	var spark := pivot(b, p, "spark")
+	sph(spark, 0.045, Vector3.ZERO, glow(Color("fff2a0"), 6.0))
+	sph(spark, 0.09, Vector3.ZERO, glow(Color(1.0, 0.55, 0.15, 0.45), 3.0))
+	var li := OmniLight3D.new()
+	li.light_color = Color("ffa040")
+	li.light_energy = 1.2
+	li.omni_range = 1.6
+	li.shadow_enabled = false
+	spark.add_child(li)
 	return {"bomb": b, "spark": spark}
+
+
+## Аптечка: белый пластиковый чемоданчик с красным крестом и ручкой.
+static func build_medkit(root: Node3D) -> Node3D:
+	var k := pivot(root, Vector3(0, 0.4, 0), "medkit")
+	var plastic := mat(Color("f2f4f6"), 0.0, 0.32)
+	plastic.clearcoat_enabled = true
+	plastic.clearcoat = 0.6
+	var red := mat(Color("e0242c"), 0.0, 0.4, 0.4)
+	var dark := mat(Color("2a2d33"), 0.3, 0.5)
+	var steel := mat(Color("c8ccd4"), 0.9, 0.25)
+	box(k, Vector3(0.62, 0.44, 0.24), Vector3.ZERO, plastic, Vector3.ZERO, 0.06)
+	box(k, Vector3(0.64, 0.035, 0.26), Vector3(0, 0.0, 0), dark, Vector3.ZERO, 0.015)   # шов крышки
+	for side in [-1, 1]:
+		box(k, Vector3(0.24, 0.07, 0.03), Vector3(0, 0, 0.125 * side), red, Vector3.ZERO, 0.01)
+		box(k, Vector3(0.07, 0.24, 0.03), Vector3(0, 0, 0.125 * side), red, Vector3.ZERO, 0.01)
+		box(k, Vector3(0.05, 0.08, 0.04), Vector3(0.22 * side, 0.02, 0.125), steel, Vector3.ZERO, 0.01)  # защёлки
+	# ручка
+	for side in [-1, 1]:
+		box(k, Vector3(0.03, 0.08, 0.05), Vector3(0.11 * side, 0.26, 0), dark, Vector3.ZERO, 0.01)
+	box(k, Vector3(0.26, 0.035, 0.06), Vector3(0, 0.3, 0), dark, Vector3.ZERO, 0.015)
+	# мягкое зелёное свечение вокруг — видно, что это можно подобрать
+	var aura := sph(k, 0.5, Vector3.ZERO, glow(Color(0.35, 1.0, 0.5, 0.12), 1.5))
+	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return k
+
+
+## Деревянный ящик: доски, рама из брусьев, раскосы, железные уголки и надпись.
+static func build_crate(root: Node3D) -> void:
+	var c := pivot(root, Vector3(0, 0.5, 0), "crate")
+	var planks := tex_mat("wood", Color(1.0, 0.95, 0.88), 0.0, 0.85, 1.0)
+	var beams := tex_mat("wood", Color(0.72, 0.6, 0.48), 0.0, 0.8, 1.6)
+	var metal := tex_mat("metal", Color(0.9, 0.9, 0.95), 0.85, 0.45, 2.0)
+	var bolt := mat(Color("8a8e98"), 0.9, 0.3)
+	box(c, Vector3(0.94, 0.94, 0.94), Vector3.ZERO, planks)
+	var e := 0.5 - 0.055
+	for a in [-1, 1]:
+		for b in [-1, 1]:
+			box(c, Vector3(1.0, 0.11, 0.11), Vector3(0, a * e, b * e), beams)
+			box(c, Vector3(0.11, 1.0, 0.11), Vector3(a * e, 0, b * e), beams)
+			box(c, Vector3(0.11, 0.11, 1.0), Vector3(a * e, b * e, 0), beams)
+	# раскосы на четырёх боковых гранях
+	for i in 4:
+		var ang := i * PI / 2
+		var n := Vector3(sin(ang), 0, cos(ang))
+		var br := box(c, Vector3(0.1, 1.08, 0.06), n * 0.48, beams)
+		br.rotation = Vector3(0, ang, PI / 4 * (1 if i % 2 == 0 else -1))
+	# железные уголки с болтами
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			for z in [-1, 1]:
+				var p := Vector3(x, y, z) * 0.47
+				box(c, Vector3(0.16, 0.16, 0.16), p, metal, Vector3.ZERO, 0.02)
+				sph(c, 0.022, p + Vector3(x, 0, 0) * 0.085, bolt)
+				sph(c, 0.022, p + Vector3(0, 0, z) * 0.085, bolt)
+	# трафаретная надпись спереди и сзади
+	for side in [-1, 1]:
+		var l := Label3D.new()
+		l.text = "ОПАСНО!"
+		l.font = load("res://assets/fonts/exo2_title.tres")
+		l.font_size = 44
+		l.pixel_size = 0.004
+		l.modulate = Color(0.12, 0.08, 0.05, 0.75)
+		l.outline_size = 0
+		l.double_sided = false
+		l.position = Vector3(0, -0.02, 0.476 * side)
+		l.rotation.y = 0.0 if side > 0 else PI
+		c.add_child(l)
 
 
 # ---------------------------------------------------------------- ОБЕЗЬЯНЫ

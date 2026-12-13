@@ -1,4 +1,4 @@
-extends Control
+extends CanvasLayer
 ## Настройки: сложность, музыка, звуки.
 
 var idx := 0
@@ -6,35 +6,40 @@ var rows: VBoxContainer
 var info: Label
 
 
+var root: Control
+
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(root)
 	var bg := ColorRect.new()
 	bg.color = Color("0b1030")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	root.add_child(bg)
 	var title := UiKit.label("НАСТРОЙКИ", 72, Color("ffe14a"), 16)
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	title.size = Vector2(800, 100)
 	title.position = Vector2(-400, 50)
-	add_child(title)
+	root.add_child(title)
 	rows = UiKit.menu_list(["", "", "", "НАЗАД"])
 	rows.custom_minimum_size = Vector2(700, 0)
 	for c in rows.get_children():
 		c.custom_minimum_size = Vector2(700, 56)
 	rows.set_anchors_preset(Control.PRESET_CENTER)
 	rows.position = Vector2(-350, -130)
-	add_child(rows)
+	root.add_child(rows)
 	info = UiKit.label("", 24, Color("c8d0e8"), 6)
 	info.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	info.size = Vector2(1100, 120)
 	info.position = Vector2(-550, -170)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	add_child(info)
+	root.add_child(info)
 	var hint := UiKit.label("Влево/вправо — изменить,  B или Esc — назад", 20, Color("8a96b8"), 6)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.size = Vector2(1000, 30)
 	hint.position = Vector2(-500, -40)
-	add_child(hint)
+	root.add_child(hint)
 	_refresh()
 
 

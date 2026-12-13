@@ -19,6 +19,8 @@ var sound_on := true
 
 ## Игроки в текущей игре: [{"device": int, "hero": "T"}]
 var players: Array = []
+## С какого уровня начать (1 или 2).
+var start_level := 1
 ## Итог последней игры для экрана результатов.
 var last_result := {}
 

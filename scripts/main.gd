@@ -19,8 +19,12 @@ func _ready() -> void:
 		# Автотест: два героя-бота сразу на уровне.
 		Pads.virtual[100] = {}
 		Pads.virtual[101] = {}
-		Game.players = [{"device": 100, "hero": "T", "bot": true}, {"device": 101, "hero": "Y", "bot": true}]
-		show_screen("level", {"smoke": true, "boss": args.has("--boss")})
+		var a := "Z" if args.has("--level2") else "T"
+		var b := "Pi" if args.has("--level2") else "Y"
+		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
+		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": 2 if args.has("--level2") else 1})
+	elif args.has("--options"):
+		show_screen("options")
 	elif args.has("--select"):
 		show_screen("select")
 	else:

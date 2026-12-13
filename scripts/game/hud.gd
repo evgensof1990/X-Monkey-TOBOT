@@ -10,6 +10,9 @@ var boss_box: Control
 var boss_fill: ColorRect
 var boss_ref: Node = null
 var cont_box: Control
+var combine_box: Control
+var combine_label: Label
+var combine_fill: ColorRect
 var cont_label: Label
 var _banner_t := 0.0
 var _super_t := 0.0
@@ -52,6 +55,7 @@ func _ready() -> void:
 	boss_box.visible = false
 	root.add_child(boss_box)
 	var bl := UiKit.label("КОРОЛЬ МАРТЫШЕК", 26, Color("ff9ad0"))
+	bl.name = "boss_name"
 	bl.position = Vector2(0, -36)
 	bl.size = Vector2(720, 34)
 	boss_box.add_child(bl)
@@ -59,6 +63,20 @@ func _ready() -> void:
 	boss_box.add_child(UiKit.rect(Color("3a1030"), Vector2(0, 0), Vector2(720, 26)))
 	boss_fill = UiKit.rect(Color("ff3a6a"), Vector2(0, 0), Vector2(720, 26))
 	boss_box.add_child(boss_fill)
+
+	combine_box = Control.new()
+	combine_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	combine_box.position = Vector2(-160, 20)
+	combine_box.visible = level.heroes.size() > 1
+	root.add_child(combine_box)
+	combine_box.add_child(UiKit.rect(Color(0.05, 0.04, 0.15, 0.7), Vector2(0, 0), Vector2(320, 56)))
+	combine_label = UiKit.label("СОЕДИНЕНИЕ", 18, Color("ffe14a"), 6)
+	combine_label.position = Vector2(0, 2)
+	combine_label.size = Vector2(320, 26)
+	combine_box.add_child(combine_label)
+	combine_box.add_child(UiKit.rect(Color("2a2410"), Vector2(10, 32), Vector2(300, 14)))
+	combine_fill = UiKit.rect(Color("ffe14a"), Vector2(10, 32), Vector2(0, 14))
+	combine_box.add_child(combine_fill)
 
 	cont_box = Control.new()
 	cont_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -136,6 +154,15 @@ func _process(dt: float) -> void:
 		(p.sp_l as Label).text = ("СУПЕР ГОТОВ! Жми %s" % btn) if ready else String(h.data.super_name)
 		(p.lives as Label).text = "x%d" % maxi(0, h.lives) if not h.out else "ВЫБЫЛ"
 		(p.score as Label).text = "ОЧКИ: %d" % h.score
+	if combine_box.visible:
+		if level.giant:
+			combine_fill.size.x = 300.0 * clampf(level.giant.time_left / GiantTobot.DURATION, 0, 1)
+			combine_label.text = "БОЛЬШОЙ ТОБОТ  (LB — разъединиться)"
+		else:
+			var c: float = level.combine_meter / 100.0
+			combine_fill.size.x = 300.0 * c
+			combine_label.text = "СОЕДИНЕНИЕ ГОТОВО! Оба жмите LB" if c >= 1.0 else "СОЕДИНЕНИЕ"
+			combine_fill.color = Color("ffe14a") if c < 1.0 or int(_t * 6) % 2 == 0 else Color.WHITE
 	if _banner_t > 0.0:
 		_banner_t -= dt
 		banner_label.modulate.a = clampf(_banner_t * 2.0, 0, 1)
@@ -169,9 +196,17 @@ func hide_go() -> void:
 	_go = false
 
 
-func show_boss(b: Node) -> void:
+func show_boss(b: Node, bname: String = "") -> void:
 	boss_ref = b
 	boss_box.visible = true
+	if bname != "":
+		(boss_box.get_node("boss_name") as Label).text = bname
+
+
+func super_text(text: String, color: Color) -> void:
+	super_label.text = text
+	super_label.add_theme_color_override("font_color", color)
+	_super_t = 1.8
 
 
 func show_continue(left: int) -> void:

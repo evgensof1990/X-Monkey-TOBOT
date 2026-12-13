@@ -1,5 +1,5 @@
 extends Node
-## Звуки и музыка. Звуки лежат в res://assets/sfx/ (их создаёт tools/make_sounds.py).
+## Звуки и музыка. Звуки: res://assets/sfx/ (tools/make_sounds.py), музыка: res://assets/music/ (tools/make_music.py).
 
 const NAMES := ["punch", "punch2", "kick", "hit", "jump", "land", "transform", "engine",
 	"super", "energy", "whoosh", "boom", "ko", "monkey", "roar", "select", "confirm",
@@ -22,7 +22,7 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 	_music = AudioStreamPlayer.new()
-	_music.volume_db = -9.0
+	_music.volume_db = -7.0
 	add_child(_music)
 	_music.finished.connect(func(): if Game.music_on: _music.play())
 
@@ -39,13 +39,16 @@ func play(sound: String, pitch_var: float = 0.08, volume_db: float = 0.0) -> voi
 
 
 func music(track: String) -> void:
-	var path := "res://assets/sfx/%s.wav" % track
+	# Музыка лежит в res://assets/music/ (её создаёт tools/make_music.py).
+	var path := "res://assets/music/%s.ogg" % track
 	if not Game.music_on or not ResourceLoader.exists(path):
 		_music.stop()
 		return
 	var s: AudioStream = load(path)
 	if _music.stream == s and _music.playing:
 		return
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true  # дорожки сделаны бесшовными
 	_music.stream = s
 	_music.play()
 

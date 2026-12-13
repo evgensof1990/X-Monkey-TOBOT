@@ -20,12 +20,12 @@ func _ready() -> void:
 	cam.fov = 42.0
 	add_child(cam)
 	cam.current = true
-	cam.position = Vector3(0, 2.6, 10.5)
+	cam.position = Vector3(0, 2.8, 12.5)
 	cam.look_at(Vector3(0, 1.3, 0), Vector3.UP)
 	for i in Heroes.ORDER.size():
 		var root := Node3D.new()
 		add_child(root)
-		root.position = Vector3(-4.8 + i * 3.2, 0, 0)
+		root.position = Vector3(-6.0 + i * 2.4, 0, 0)
 		var d := Heroes.data(Heroes.ORDER[i])
 		var robot := Node3D.new()
 		root.add_child(robot)
@@ -36,7 +36,7 @@ func _ready() -> void:
 		Models.build_car(car_root, d)
 		car_root.visible = false
 		car_root.rotation.y = 0.6
-		var pad := Models.cyl(root, 1.1, 0.12, Vector3(0, 0.06, 0), Models.mat(Color("4b5368"), 0.7, 0.3))
+		var pad := Models.cyl(root, 0.95, 0.12, Vector3(0, 0.06, 0), Models.mat(Color("4b5368"), 0.7, 0.3))
 		pad.name = "pad"
 		var nl := Label3D.new()
 		nl.text = String(d.name)
@@ -52,8 +52,8 @@ func _ready() -> void:
 	for p in 2:
 		var r := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 1.15 + p * 0.22
-		tm.outer_radius = 1.3 + p * 0.22
+		tm.inner_radius = 1.0 + p * 0.2
+		tm.outer_radius = 1.14 + p * 0.2
 		r.mesh = tm
 		r.material_override = Models.glow(Color("ff4a5a") if p == 0 else Color("4aa8ff"), 3.0)
 		r.scale = Vector3(1, 0.3, 1)
@@ -63,7 +63,7 @@ func _ready() -> void:
 
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	var title := UiKit.label("ВЫБЕРИ ТОБОТА", 64, Color("ffe14a"), 16)
+	var title := UiKit.label("ВЫБЕРИ ТОБОТА — УРОВЕНЬ %d" % Game.start_level, 56, Color("ffe14a"), 16)
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	title.size = Vector2(1000, 90)
 	title.position = Vector2(-500, 14)
@@ -108,7 +108,7 @@ func _physics_process(_dt: float) -> void:
 		var s := _slot_of(dev)
 		if s < 0:
 			if Pads.just(dev, "confirm") and slots.size() < 2:
-				var c: int = 0 if slots.is_empty() else (slots[0].cursor + 1) % 4
+				var c: int = 0 if slots.is_empty() else (slots[0].cursor + 1) % Heroes.ORDER.size()
 				slots.append({"device": dev, "cursor": c, "locked": false})
 				Sfx.play("confirm", 0.0)
 				start_t = -1.0
@@ -119,11 +119,11 @@ func _physics_process(_dt: float) -> void:
 		var slot: Dictionary = slots[s]
 		if not slot.locked:
 			if Pads.just(dev, "left"):
-				slot.cursor = (slot.cursor + 3) % 4
+				slot.cursor = (slot.cursor + Heroes.ORDER.size() - 1) % Heroes.ORDER.size()
 				Sfx.play("select", 0.0)
 				_refresh()
 			elif Pads.just(dev, "right"):
-				slot.cursor = (slot.cursor + 1) % 4
+				slot.cursor = (slot.cursor + 1) % Heroes.ORDER.size()
 				Sfx.play("select", 0.0)
 				_refresh()
 			elif Pads.just(dev, "confirm") and not _taken(slot.cursor, s):
@@ -146,7 +146,7 @@ func _physics_process(_dt: float) -> void:
 			Game.players = []
 			for sl in slots:
 				Game.players.append({"device": sl.device, "hero": Heroes.ORDER[sl.cursor]})
-			Game.goto("level")
+			Game.goto("level", {"level": Game.start_level})
 
 
 func _celebrate(i: int) -> void:

@@ -91,7 +91,7 @@ func _ready() -> void:
 	tm.inner_radius = 0.55
 	tm.outer_radius = 0.65
 	ring.mesh = tm
-	ring.material_override = Models.glow(Color("ff4a5a") if player_index == 0 else Color("4aa8ff"), 2.0)
+	ring.material_override = Models.glow([Color("ff4a5a"), Color("4aa8ff"), Color("5aff7a")][mini(player_index, 2)], 2.0)
 	ring.scale = Vector3(1, 0.2, 1)
 	ring.position.y = 0.03
 	ring.name = "ring"
@@ -284,11 +284,39 @@ func _try_pickup() -> bool:
 
 func _throw_carried() -> void:
 	if carrying and is_instance_valid(carrying):
-		carrying.throw(self, Vector3(facing * 13.0, 6.0, _mv().y * 3.0))
+		carrying.throw(self, _throw_velocity(carrying.global_position))
 		Sfx.play("whoosh", 0.1)
 	carrying = null
 	_start_attack(0)
 	hit_done = true
+
+
+## Бомба летит по дуге точно в ближайшего врага (впереди — в приоритете).
+## Если врагов рядом нет — короткий бросок на несколько шагов вперёд.
+func _throw_velocity(from: Vector3) -> Vector3:
+	const G := 26.0   # такая же сила тяжести, как у предметов
+	var best: Fighter = null
+	var best_score := INF
+	for e in level.enemies:
+		if not is_instance_valid(e) or e.is_dead():
+			continue
+		var d: Vector3 = e.global_position - global_position
+		var dist := Vector2(d.x, d.z).length()
+		if dist > 14.0 or dist < 0.6:
+			continue
+		var score := dist + (0.0 if d.x * facing >= 0.0 else 4.0)
+		if score < best_score:
+			best_score = score
+			best = e
+	if best == null:
+		return Vector3(facing * 5.5, 7.0, _mv().y * 2.0)
+	var dist2 := Vector2(best.global_position.x - from.x, best.global_position.z - from.z).length()
+	var t := clampf(dist2 / 10.0, 0.4, 0.95)
+	var tp: Vector3 = best.global_position + Vector3(best.vel.x, 0, best.vel.z) * t * 0.5
+	tp.y = 0.5
+	if absf(tp.x - global_position.x) > 0.1:
+		facing = 1 if tp.x > global_position.x else -1
+	return Vector3((tp.x - from.x) / t, (tp.y - from.y + 0.5 * G * t * t) / t, (tp.z - from.z) / t)
 
 
 # ------------------------------------------------------------------ МАШИНА
@@ -911,5 +939,5 @@ func _bot_think(dt: float) -> void:
 		v["super"] = true
 	if randf() < 0.003:
 		v["dash"] = true
-	if randf() < 0.002:
+	if randf() < 0.002 or (level.combine_meter >= 100.0 and not level._combine_req.is_empty() and randf() < 0.3):
 		v["combine"] = true

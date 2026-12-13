@@ -408,8 +408,9 @@ func _start_wave(i: int) -> void:
 
 func _spawn_group(kinds: Array) -> void:
 	var list := kinds.duplicate()
-	if Game.players.size() > 1 and group == 0:
-		list.append("small")
+	if group == 0:
+		for i in Game.players.size() - 1:
+			list.append("small")
 	for k in list:
 		spawn_monkey(String(k))
 
@@ -759,25 +760,44 @@ func try_combine(h: Hero) -> void:
 	if combine_meter < 100.0:
 		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "СОЕДИНЕНИЕ ЗАРЯЖАЕТСЯ", Color("9aa6bd"), 44, 0.8)
 		return
-	_combine_req[h] = Time.get_ticks_msec()
-	var other: Hero = heroes[1 - heroes.find(h)]
-	if not other.is_active() or not h.is_active():
+	if not h.is_active():
 		return
-	if _combine_req.has(other) and Time.get_ticks_msec() - int(_combine_req[other]) < 1500:
-		if h.global_position.distance_to(other.global_position) > 4.5:
+	_combine_req[h] = Time.get_ticks_msec()
+	# соединяются все, кто сейчас в игре (двое или трое)
+	var team: Array = heroes.filter(func(x): return x.is_active())
+	if team.size() < 2:
+		return
+	var now := Time.get_ticks_msec()
+	var all_pressed := true
+	for o in team:
+		if not _combine_req.has(o) or now - int(_combine_req[o]) > 1500:
+			all_pressed = false
+	if not all_pressed:
+		var msg := "ЖМИ ВМЕСТЕ С ДРУГОМ!" if team.size() == 2 else "ЖМИТЕ ВСЕ ВМЕСТЕ!"
+		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), msg, Color("ffe14a"), 52, 1.2)
+		return
+	var mid := Vector3.ZERO
+	for o in team:
+		mid += o.global_position
+	mid /= team.size()
+	for o in team:
+		if Vector2(o.global_position.x - mid.x, o.global_position.z - mid.z).length() > 3.2:
 			Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "ПОДОЙДИТЕ БЛИЖЕ!", Color("ffe14a"), 56, 0.8)
 			return
-		_combine(heroes[0], heroes[1])
-	else:
-		Fx.text(self, h.global_position + Vector3(0, 2.8, 0), "ЖМИ ВМЕСТЕ С ДРУГОМ!", Color("ffe14a"), 52, 1.2)
+	_combine(team)
 
 
-func _combine(a: Hero, b: Hero) -> void:
+## Двое: первый ходит и прыгает, второй бьёт и делает Мега-удар.
+## Трое: первый ходит, второй бьёт, третий прыгает и делает Мега-удар.
+func _combine(team: Array) -> void:
 	_combine_req.clear()
 	combine_meter = 0.0
-	var mid := (a.global_position + b.global_position) * 0.5
+	var mid := Vector3.ZERO
+	for h in team:
+		mid += h.global_position
+	mid /= team.size()
 	mid.y = 0
-	for h in [a, b]:
+	for h in team:
 		if h.state == Fighter.S.CAR:
 			h._to_robot()
 		if h.carrying and is_instance_valid(h.carrying):
@@ -788,11 +808,11 @@ func _combine(a: Hero, b: Hero) -> void:
 		h.vel = Vector3.ZERO
 		h.set_state(Fighter.S.IDLE)
 	giant = GiantScript.new()
-	giant.setup(a, b)
+	giant.setup(team)
 	giant.level = self
 	giant.process_mode = Node.PROCESS_MODE_PAUSABLE
 	giant.position = mid
-	giant.facing = a.facing
+	giant.facing = team[0].facing
 	add_child(giant)
 	giant.invuln = 1.0
 	Fx.burst(self, mid + Vector3(0, 2, 0), Color("ffe14a"), 4.0, 0.6)
@@ -800,7 +820,9 @@ func _combine(a: Hero, b: Hero) -> void:
 	Sfx.play("transform", 0.0)
 	Sfx.play("super", 0.0, -3.0)
 	shake(0.5)
-	super_flash_text("СОЕДИНЕНИЕ! БОЛЬШОЙ ТОБОТ!", Color("ffe14a"))
+	if smoke:
+		print("SMOKE_COMBINE ", team.size())
+	super_flash_text("СОЕДИНЕНИЕ! БОЛЬШОЙ ТОБОТ!" if team.size() == 2 else "ТРОЙНОЕ СОЕДИНЕНИЕ! МЕГА-ТОБОТ!", Color("ffe14a"))
 
 
 func split_giant() -> void:
@@ -809,11 +831,12 @@ func split_giant() -> void:
 	var p := giant.global_position
 	Fx.burst(self, p + Vector3(0, 2, 0), Color("ffe14a"), 3.0, 0.5)
 	Sfx.play("transform", 0.0)
+	var n: int = giant.members.size()
 	var i := 0
-	for h in [giant.driver, giant.puncher]:
+	for h in giant.members:
 		h.merged = false
 		h.visible = true
-		h.global_position = Vector3(p.x - 1.0 + i * 2.0, 0, p.z)
+		h.global_position = Vector3(p.x + (i - (n - 1) / 2.0) * 1.8, 0, p.z)
 		h.invuln = 1.5
 		h.vel = Vector3.ZERO
 		h.set_state(Fighter.S.IDLE)
@@ -982,7 +1005,7 @@ func take_token(m: Fighter, ranged: bool = false) -> bool:
 		tokens = list
 	if list.has(m):
 		return true
-	var cap := int(Game.diff().max_attackers) + (1 if Game.players.size() > 1 else 0)
+	var cap := int(Game.diff().max_attackers) + (Game.players.size() - 1)
 	if ranged:
 		cap = maxi(1, cap - 1)
 	if list.size() < cap:

@@ -19,7 +19,7 @@ func _ready() -> void:
 	for i in heroes.size():
 		var r := Node3D.new()
 		add_child(r)
-		r.position = Vector3(-1.4 + i * 2.8 if heroes.size() > 1 else 0.0, 0, 0)
+		r.position = Vector3((i - (heroes.size() - 1) / 2.0) * 2.8, 0, 0)
 		var parts := Models.build_robot(r, Heroes.data(String(heroes[i].hero)))
 		bots.append(parts)
 	if won:

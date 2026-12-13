@@ -12,7 +12,19 @@ extends Node3D
 const SCENES := {
 	"x12": "res://assets/models/x12_mech.glb",
 	"x12_noshield": "res://assets/models/x12_mech_noshield.glb",   # тот же робот без щита (тобот Y)
+	# готовые модели со Sketchfab (авторы и лицензии — в assets/models/CREDITS.md);
+	# скелет из Mixamo, движения перенесены с X-12, цвет меняет шейдер robot_recolor
+	"t_heavy": "res://assets/models/robots/t_heavy.glb",
+	"x_armor": "res://assets/models/robots/x_armor.glb",
+	"z_bulky": "res://assets/models/robots/z_bulky.glb",
+	"pi_warrior": "res://assets/models/robots/pi_warrior.glb",
+	"h_winged": "res://assets/models/robots/h_winged.glb",
+	"d_light": "res://assets/models/robots/d_light.glb",
 }
+## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
+const WHITE_TINT := {"pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0}
+## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
+const LUM_REF := {"z_bulky": 0.62}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -103,7 +115,47 @@ func _fix_clips() -> void:
 				a.track_set_key_value(ti, k, p)
 
 
+static var _recolor_cache := {}
+
+
+## Новые модели: каждый материал меняем на шейдер, который перекрашивает яркие места
+## текстуры в основной цвет героя, а чёрное/серое/белое оставляет.
+func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
+	var sh: Shader = load("res://shaders/robot_recolor.gdshader")
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if src == null:
+				continue
+			var ck := "%s|%s|%d|%s" % [key, m.name, i, String(d.id)]
+			if not _recolor_cache.has(ck):
+				var sm := ShaderMaterial.new()
+				sm.shader = sh
+				sm.set_shader_parameter("albedo", src.albedo_color)
+				if src.albedo_texture:
+					sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+				if src.normal_enabled and src.normal_texture:
+					sm.set_shader_parameter("use_normal", true)
+					sm.set_shader_parameter("normal_tex", src.normal_texture)
+				if src.metallic_texture:
+					sm.set_shader_parameter("use_mr", true)
+					sm.set_shader_parameter("mr_tex", src.metallic_texture)
+				sm.set_shader_parameter("metallic", src.metallic)
+				sm.set_shader_parameter("roughness", src.roughness)
+				sm.set_shader_parameter("primary", d.primary)
+				sm.set_shader_parameter("white_tint", (d.primary as Color).lerp(Color.WHITE, 0.45))
+				sm.set_shader_parameter("white_amount", float(WHITE_TINT.get(key, 0.0)))
+				sm.set_shader_parameter("lum_ref", float(LUM_REF.get(key, -1.0)))
+				_recolor_cache[ck] = sm
+			m.set_surface_override_material(i, _recolor_cache[ck])
+
+
 func _recolor(inst: Node, d: Dictionary) -> void:
+	var rig_key: String = d.get("rig", "x12")
+	if not rig_key.begins_with("x12"):
+		_recolor_shader(inst, d, rig_key)
+		return
 	var P: Color = d.primary
 	var S: Color = d.secondary
 	var A: Color = d.get("accent", S)

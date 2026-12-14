@@ -529,7 +529,7 @@ func pose_name() -> String:
 					return "cheer" if state_t > 0.2 else "crouch"
 				"H":
 					return "jump" if state_t < 1.5 else "fall"
-				"P", "L":
+				"P", "L", "E":
 					return "idle"
 				"B":
 					return "crouch" if state_t < 0.3 else ("spin" if state_t < 1.5 else "punch2")
@@ -627,6 +627,8 @@ func _super_tick(dt: float) -> void:
 			_super_l(dt)
 		"B":
 			_super_b(dt)
+		"E":
+			_super_e(dt)
 		_:
 			_super_y(dt)
 
@@ -1004,6 +1006,40 @@ func _drop_bomb(e: Fighter) -> void:
 		for o in level.enemies_in_radius(goal, 2.0):
 			_super_hit(o, "l%d" % b.get_instance_id(), 24.0 * power(), Vector3(sign(o.global_position.x - goal.x + 0.01) * 7.0, 9.0, 0))
 		b.queue_free())
+
+
+## E: «Экспресс» — гудок, и поезд мчится через весь экран, сбивая всех на пути.
+func _super_e(dt: float) -> void:
+	var t := state_t
+	if t - dt <= 0.0:
+		_super_vehicle(true)
+		Sfx.play("transform", 0.0)
+	if t < 0.3:
+		vel = Vector3.ZERO
+		if int(t * 10) != int((t - dt) * 10):
+			Fx.dust(level, global_position + Vector3(-facing * 1.6, 1.8, 0), 3, 0.3)
+		return
+	if t - dt < 0.3:
+		Sfx.play("roar", 0.0)
+		Fx.text(level, global_position + Vector3(0, 3.0, 0), "ТУ-ТУУУ!", Color("ffe14a"), 110)
+	vel = Vector3(facing * 20.0, 0, -position.z * 1.5) if t < 1.6 else vel * 0.8
+	model.rotation.y = PI / 2 * facing
+	if int(t * 12) != int((t - dt) * 12):
+		Fx.dust(level, global_position + Vector3(-facing * 1.8, 1.9, 0), 4, 0.35)
+		Fx.particles(level, global_position + Vector3(facing * 1.6, 0.2, 0), Color("ffd060"), 4, 5.0, 0.3, 0.06)
+	for e in level.enemies:
+		if not is_instance_valid(e) or e.is_dead():
+			continue
+		var d: Vector3 = e.global_position - global_position
+		if absf(d.x) < 2.0 and absf(d.z) < 2.4:
+			if not super_hits.has("e|%d" % e.get_instance_id()):
+				Fx.hit_flash(level, e.chest(), Color("ffb03a"), 1.6)
+				Sfx.play("boom", 0.1, -4.0)
+				level.shake(0.15)
+			_super_hit(e, "e", 32.0 * power(), Vector3(facing * 10.0, 11.0, 0))
+	if t > 2.0:
+		_super_vehicle(false)
+		_end_super()
 
 
 static var _saber_scene: PackedScene

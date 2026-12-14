@@ -23,6 +23,7 @@ const SCENES := {
 	"patrol": "res://assets/models/robots/patrol.glb",
 	"medic": "res://assets/models/robots/medic.glb",
 	"b_tank": "res://assets/models/robots/b_tank.glb",
+	"r_train": "res://assets/models/robots/r_train.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
 	"m_chimp": "res://assets/models/monkeys/chimp.glb",
 	"m_simio": "res://assets/models/monkeys/simio.glb",

@@ -264,12 +264,22 @@ func banner(text: String, t: float) -> void:
 	banner_label.text = text
 	_banner_t = t
 	banner_label.modulate.a = 1.0
+	_pop(banner_label)
+
+
+## Надпись «выпрыгивает»: появляется крупной и быстро садится на место.
+func _pop(l: Label) -> void:
+	l.pivot_offset = l.size / 2.0
+	l.scale = Vector2.ONE * 1.35
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func super_banner(h: Hero, name: String) -> void:
 	super_label.text = "%s: %s!" % [h.data.name, name.to_upper()]
 	super_label.add_theme_color_override("font_color", h.data.primary.lightened(0.3))
 	_super_t = 1.6
+	_pop(super_label)
 
 
 func show_go() -> void:
@@ -291,6 +301,7 @@ func super_text(text: String, color: Color) -> void:
 	super_label.text = text
 	super_label.add_theme_color_override("font_color", color)
 	_super_t = 1.8
+	_pop(super_label)
 
 
 func show_continue(left: int) -> void:

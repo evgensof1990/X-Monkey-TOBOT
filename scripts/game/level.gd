@@ -1178,7 +1178,7 @@ func _finish(won: bool) -> void:
 		list.append({"hero": h.hero_id, "score": h.score})
 	Game.last_result = {"won": won, "score": total, "heroes": list, "level": level_id}
 	if smoke:
-		print("SMOKE_RESULT level=%d won=%s score=%d" % [level_id, won, total])
+		print("SMOKE_RESULT level=%d won=%s score=%d t=%.0f" % [level_id, won, total, Engine.get_physics_frames() / 30.0])
 		get_tree().quit()
 		return
 	Game.goto("result")

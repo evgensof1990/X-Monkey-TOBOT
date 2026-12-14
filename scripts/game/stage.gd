@@ -537,10 +537,7 @@ static func build_ice_env(parent: Node3D) -> Dictionary:
 	env.fog_density = 0.0055
 	env.fog_sky_affect = 0.0
 	env.glow_intensity = 0.6
-	env.ssr_enabled = true
-	env.ssr_max_steps = 48
-	env.ssr_fade_in = 0.2
-	env.ssr_fade_out = 2.0
+	env.ssr_enabled = false   # отражения на льду давали яркие пятна-блики под бойцами
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -561,7 +558,6 @@ static func build_ice_env(parent: Node3D) -> Dictionary:
 		"c1": Color("8a96b0"), "c2": Color("e0e8f8"), "c3": Color("b0bcd8"), "atmo": Color("bfe0ff"),
 		"light": Vector3(-0.6, 0.5, 0.6), "band_freq": 4.0, "halo": 0.7,
 	})
-	star_glow(far, Vector3(70, 6, -230), 40.0, Color("ffe8c8"), 1.2)
 	# ледяные горы на горизонте
 	var snow_far := Models.mat(Color("b8c8e0"), 0.0, 0.8)
 	var rock_far := Models.mat(Color("2a3448"), 0.05, 0.9)
@@ -642,8 +638,8 @@ static func build_ice_ground(parent: Node3D, x0: float, x1: float, patches: Arra
 	var slick := StandardMaterial3D.new()
 	slick.albedo_color = Color("5aa0d8")
 	slick.metallic = 0.0
-	slick.roughness = 0.2
-	slick.metallic_specular = 0.35
+	slick.roughness = 0.5
+	slick.metallic_specular = 0.15
 	slick.emission_enabled = true
 	slick.emission = Color("2a6aa0")
 	slick.emission_energy_multiplier = 0.25
@@ -689,8 +685,8 @@ static func build_ice_ground(parent: Node3D, x0: float, x1: float, patches: Arra
 	var lake := StandardMaterial3D.new()
 	lake.albedo_color = Color("6ab0e0")
 	lake.metallic = 0.0
-	lake.roughness = 0.22
-	lake.metallic_specular = 0.35
+	lake.roughness = 0.5
+	lake.metallic_specular = 0.15
 	lake.emission_enabled = true
 	lake.emission = Color("1a4a80")
 	lake.emission_energy_multiplier = 0.3
@@ -707,7 +703,6 @@ static func build_ice_ground(parent: Node3D, x0: float, x1: float, patches: Arra
 		var ph := 6.0 + (2 - absi(k - 2)) * 3.5
 		var sp := Models.cyl(parent, 1.1, ph, Vector3(px, ph * 0.5 - 0.3, -PLATFORM_HALF_WIDTH - 4.5), palace, Vector3.ZERO, 0.05)
 		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	star_glow(parent, Vector3(bx, 9.0, -PLATFORM_HALF_WIDTH - 5.5), 9.0, Color("6ad8ff"), 1.0)
 
 
 ## Снег. Эмиттер ставится у камеры и ездит вместе с ней.

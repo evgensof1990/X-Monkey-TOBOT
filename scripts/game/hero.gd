@@ -223,8 +223,8 @@ func _ground_move(dt: float, speed: float) -> void:
 		var acc := speed * (1.0 - slip) * 14.0 * dt
 		vel.x = move_toward(vel.x, mv.x * speed * 1.1, acc)
 		vel.z = move_toward(vel.z, mv.y * speed * 0.8, acc)
-		if vel.length() > 2.0 and int(anim_t * 15.0) % 3 == 0:
-			Fx.particles(level, global_position + Vector3(0, 0.1, 0), Color("dff6ff"), 1, 1.5, 0.3, 0.07, 0.0)
+		if vel.length() > 2.5 and int(anim_t * 10.0) % 3 == 0 and int((anim_t - dt) * 10.0) % 3 != 0:
+			Fx.dust(level, global_position, 2, 0.1)
 	else:
 		vel.x = mv.x * speed
 		vel.z = mv.y * speed * 0.75

@@ -374,6 +374,9 @@ func _think(dt: float) -> void:
 	if kind in ["bomber", "lava", "frost"]:
 		var keep := 6.0
 		want = tp + Vector3(side * keep, 0, sin(anim_t * 0.9 + phase) * 2.0)
+		# метатели держат дистанцию, но не уходят за край экрана (иначе до них не дотянуться)
+		var half: float = level.VIEW_HALF - 1.2
+		want.x = clampf(want.x, level.cam_x - half, level.cam_x + half)
 	elif kind == "jet":
 		want = tp + Vector3(side * 3.5, 0, sin(anim_t * 1.2 + phase) * 2.0)
 	elif has_token or attack_cd <= 0.0:

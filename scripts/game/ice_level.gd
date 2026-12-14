@@ -70,7 +70,9 @@ func _ready() -> void:
 		spawn_item("penguin", Vector3(float(p[0]), 0, float(p[1])))
 		penguins_total += 1
 	Sfx.music("music_level5")
-	get_tree().create_timer(2.6).timeout.connect(func(): say("start", 5.0))
+	get_tree().create_timer(2.6).timeout.connect(func():
+		if _radio_t <= 0.0:
+			say("start", 5.0))
 	if start_at_boss:
 		mission = -1
 

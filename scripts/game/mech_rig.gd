@@ -277,20 +277,20 @@ func _prepare_carry() -> void:
 
 
 ## t — время или фаза шага, p — прогресс действия 0..1 (как у остальных моделей).
-func pose(name: String, t: float, p: float, _k: float = 1.0) -> void:
-	if name == "carry" or name == "carry_walk":
-		_pose_clip("walk" if name == "carry_walk" else "idle", t, p)
+func pose(pname: String, t: float, p: float, _k: float = 1.0) -> void:
+	if pname == "carry" or pname == "carry_walk":
+		_pose_clip("walk" if pname == "carry_walk" else "idle", t, p)
 		for ba in _carry_arms:
 			sk.set_bone_pose_rotation(ba[0], ba[1])
 		return
-	_pose_clip(name, t, p)
+	_pose_clip(pname, t, p)
 
 
-func _pose_clip(name: String, t: float, p: float) -> void:
+func _pose_clip(pname: String, t: float, p: float) -> void:
 	var now := Time.get_ticks_usec()
 	var dt := clampf((now - _last_us) / 1000000.0, 0.0, 0.1)
 	_last_us = now
-	var m: Array = MAP.get(name, MAP["idle"])
+	var m: Array = MAP.get(pname, MAP["idle"])
 	var clip: String = m[0]
 	var a := ap.get_animation(clip)
 	var time := 0.0

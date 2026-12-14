@@ -182,7 +182,8 @@ func _warmup_space() -> void:
 		await get_tree().process_frame
 	warm.queue_free()
 	for s in shots:
-		(s.n as Node).queue_free()
+		if is_instance_valid(s.n):
+			(s.n as Node).queue_free()
 	shots.clear()
 	var tw := cover.create_tween()
 	tw.tween_property(bg, "color:a", 0.0, 0.25)
@@ -463,7 +464,8 @@ func on_flagship_dead(_f: Flagship) -> void:
 		if is_instance_valid(f):
 			f.die(null)
 	for s in shots:
-		(s.n as Node).queue_free()
+		if is_instance_valid(s.n):
+			(s.n as Node).queue_free()
 	shots.clear()
 	phase = "win"
 	win_t = 0.0
@@ -519,7 +521,7 @@ func nearest_enemy_shot(p: Vector3) -> Vector3:
 	var best := Vector3.INF
 	var bd := INF
 	for s in shots:
-		if s.team == 1:
+		if s.team == 1 and is_instance_valid(s.n):
 			var q: Vector3 = (s.n as Node3D).position
 			var d := q.distance_to(p)
 			if d < bd:
@@ -562,7 +564,11 @@ func shoot(at: Vector3, v: Vector3, team_id: int, dmg: float, col: Color, owner_
 func _shots_tick(dt: float) -> void:
 	var r := play_rect().grow(3.0)
 	var keep: Array = []
-	for s in shots:
+	for s in shots.duplicate():
+		# снаряд мог исчезнуть прямо во время этого цикла (например, флагман взорвался
+		# и убрал все выстрелы) — такие пропускаем
+		if not is_instance_valid(s.n):
+			continue
 		var n: MeshInstance3D = s.n
 		n.position += (s.v as Vector3) * dt
 		s.life -= dt
@@ -601,7 +607,7 @@ func _shots_tick(dt: float) -> void:
 			n.queue_free()
 		else:
 			keep.append(s)
-	shots = keep
+	shots = keep.filter(func(k): return is_instance_valid(k.n))
 
 
 ## Мега-залп тобота: урон всем на экране и стирание вражеских снарядов.
@@ -621,10 +627,10 @@ func mega_volley(h: Hero, dmg: float) -> void:
 		flag.take_damage(dmg * 1.3, tg.pod, h)
 		Fx.hit_flash(self, tg.pos, h.data.primary, 2.5)
 	for s in shots:
-		if s.team == 1:
+		if s.team == 1 and is_instance_valid(s.n):
 			Fx.spark(self, (s.n as Node3D).position, Color("ffffff"), 0.4)
 			(s.n as Node).queue_free()
-	shots = shots.filter(func(s): return s.team == 0)
+	shots = shots.filter(func(s): return s.team == 0 and is_instance_valid(s.n))
 
 
 ## Мега-лазер флагмана — бьёт по всем кораблям на этой высоте.

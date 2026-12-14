@@ -159,7 +159,7 @@ static func burst(parent: Node, pos: Vector3, color: Color, radius: float = 2.0,
 		tw.tween_callback(bit.queue_free)
 
 
-static func ring(parent: Node, pos: Vector3, color: Color, radius: float, dur: float = 0.5) -> void:
+static func ring(parent: Node, pos: Vector3, color: Color, radius: float, dur: float = 0.5, vertical: bool = false) -> void:
 	var r := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.9
@@ -169,6 +169,8 @@ static func ring(parent: Node, pos: Vector3, color: Color, radius: float, dur: f
 	parent.add_child(r)
 	r.global_position = pos + Vector3(0, 0.1, 0)
 	r.scale = Vector3(0.2, 1, 0.2)
+	if vertical:
+		r.rotation.x = PI / 2  # кольцо смотрит в камеру (космос — вид сбоку)
 	_tween_free(r, dur, Vector3(radius, 1, radius))
 
 
@@ -331,11 +333,14 @@ static func swoosh(parent: Node, pos: Vector3, facing: int, color: Color = Color
 
 
 ## Большой взрыв: вспышка, кольцо, обломки, дым.
-static func explosion(parent: Node, pos: Vector3, radius: float = 2.5) -> void:
+static func explosion(parent: Node, pos: Vector3, radius: float = 2.5, ground: bool = true) -> void:
 	fireball(parent, pos, radius * 0.9, 0.8)
 	fireball(parent, pos + Vector3(randf_range(-0.3, 0.3), 0.2, 0.1), radius * 0.6, 0.55)
 	hit_flash(parent, pos, Color("ffb03a"), radius * 0.9)
 	burst(parent, pos, Color("fff2a0"), radius * 0.6, 0.2)
-	ring(parent, Vector3(pos.x, 0.05, pos.z), Color("ff7a2a"), radius * 1.3, 0.45)
-	particles(parent, pos, Color("ff8a2a"), 24, 9.0, 0.7, 0.14, -14.0)
-	dust(parent, Vector3(pos.x, 0, pos.z), 10, 0.35)
+	particles(parent, pos, Color("ff8a2a"), 24, 9.0, 0.7, 0.14, -14.0 if ground else 0.0)
+	if ground:
+		ring(parent, Vector3(pos.x, 0.05, pos.z), Color("ff7a2a"), radius * 1.3, 0.45)
+		dust(parent, Vector3(pos.x, 0, pos.z), 10, 0.35)
+	else:
+		ring(parent, pos, Color("ff7a2a"), radius * 1.2, 0.45, true)

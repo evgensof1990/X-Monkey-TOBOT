@@ -42,14 +42,18 @@ func _ready() -> void:
 		txt = "Уровень 1 пройден! Король Мартышек побеждён.\nДальше — Обезьянья шахта!"
 	elif won and lv == 2:
 		txt = "Уровень 2 пройден! Адмирал Бабуин побеждён.\nДальше — Огненная планета!"
+	elif won and lv == 3:
+		txt = "Уровень 3 пройден! Лавовый Владыка остыл и рассыпался.\nДальше — в космос, за обезьяньим флагманом!"
+	elif won and lv == 4:
+		txt = "Уровень 4 пройден! Флагман Генерала Горилла взорван.\nНо Король Мартышек бежал в Антарктиду..."
 	elif won:
-		txt = "Уровень 3 пройден! Лавовый Владыка остыл и рассыпался.\nПродолжение следует..."
+		txt = "ИГРА ПРОЙДЕНА! Ледяной Император повержен, Земля спасена.\nТоботы — настоящие герои!"
 	var sub := UiKit.label("%s\nОЧКИ: %d" % [txt, int(res.get("score", 0))], 32, Color.WHITE, 8)
 	sub.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	sub.size = Vector2(1100, 160)
 	sub.position = Vector2(-550, -230)
 	ui.add_child(sub)
-	var hint := UiKit.label("Нажми A — уровень %d!" % (lv + 1) if won and lv < 3 else "Нажми A, чтобы вернуться в меню", 24, Color("9fe0ff"), 6)
+	var hint := UiKit.label("Нажми A — уровень %d!" % (lv + 1) if won and lv < 5 else "Нажми A, чтобы вернуться в меню", 24, Color("9fe0ff"), 6)
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.size = Vector2(1000, 40)
 	hint.position = Vector2(-500, -60)
@@ -69,7 +73,7 @@ func _physics_process(_dt: float) -> void:
 		Sfx.play("confirm", 0.0)
 		var res: Dictionary = Game.last_result
 		var lv := int(res.get("level", 1))
-		if bool(res.get("won", false)) and lv < 3:
+		if bool(res.get("won", false)) and lv < 5:
 			# Те же герои идут на следующий уровень, очки сохраняются
 			for i in Game.players.size():
 				if i < (res.heroes as Array).size():

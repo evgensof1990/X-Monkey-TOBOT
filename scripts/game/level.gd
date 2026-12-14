@@ -61,6 +61,20 @@ const LEVELS := {
 		"crates": [44.0, 68.0, 92.0],
 		"geysers": true,
 	},
+	5: {
+		"name": "УРОВЕНЬ 5\nЛЕДЯНАЯ АНТАРКТИДА",
+		"end": 150.0, "boss_x": 136.0,
+		"waves": [
+			{"x": 12.0, "groups": [[0.0, ["snow", "snow"]], [3.0, ["snow", "small", "snow"]], [6.5, ["frost"]]]},
+			{"x": 34.0, "hail": true, "groups": [[0.0, ["frost", "snow"]], [3.5, ["yeti"]], [7.0, ["snow", "frost"]]]},
+			{"x": 56.0, "cannons": 3, "groups": [[0.0, ["snow", "frost"]], [6.0, ["snow", "snow"]], [11.0, ["ninja"]]]},
+			{"x": 80.0, "avalanche": 16.0, "groups": [[1.5, ["snow", "snow"]], [7.0, ["frost", "snow"]], [12.0, ["snow"]]]},
+			{"x": 104.0, "blizzard": true, "groups": [[0.0, ["yeti", "frost"]], [4.5, ["ninja", "snow"]], [9.0, ["yeti", "snow", "frost"]]]},
+		],
+		"crates": [46.0, 72.0, 96.0, 124.0],
+		"penguins": [[7.0, -1.8], [27.0, 1.6], [47.0, -2.2], [69.0, 2.0], [93.0, -1.0], [120.0, 1.8]],
+		"ice_patches": [[22.0, 6.0], [42.0, 5.0], [66.0, 6.0], [88.0, 5.0], [114.0, 7.0]],
+	},
 }
 
 var level_id := 1
@@ -92,6 +106,7 @@ var pause_ui: Control
 var pause_idx := 0
 var win_t := 0.0
 var start_at_boss := false
+var start_wave := 0     # для проверки: начать сразу с этой волны (уровни 1, 3, 5)
 var zoom := 0.0
 
 var giant: GiantTobot = null
@@ -113,6 +128,7 @@ var highway: Array = []     # куски дороги, которые перес
 func setup(d: Dictionary) -> void:
 	smoke = bool(d.get("smoke", false))
 	start_at_boss = bool(d.get("boss", false))
+	start_wave = int(d.get("wave", 0))
 	level_id = int(d.get("level", 1))
 
 
@@ -127,6 +143,9 @@ func _ready() -> void:
 	elif level_id == 3:
 		space = Stage.build_fire_env(self)
 		Stage.build_fire_ground(self, -12.0, float(cfg.end) + 14.0)
+	elif level_id == 5:
+		space = Stage.build_ice_env(self)
+		Stage.build_ice_ground(self, -12.0, float(cfg.end) + 14.0, cfg.get("ice_patches", []))
 	else:
 		Stage.build_mine_env(self)
 		Stage.build_mine(self, 10.0, float(cfg.hangar_x) + 10.0)
@@ -177,6 +196,12 @@ func _ready() -> void:
 		Sfx.music("music_level3")
 	else:
 		Sfx.music("music_level")
+	if start_wave > 0 and not start_at_boss and level_id != 2:
+		wave = start_wave - 1
+		cam_x = float(cfg.waves[start_wave].x) - 3.0
+		for h in heroes:
+			h.position.x += cam_x
+		_update_camera(1.0)
 	if start_at_boss:
 		if level_id != 2:
 			wave = cfg.waves.size() - 1
@@ -215,6 +240,8 @@ func _warmup() -> void:
 			kinds["boss"] = true
 		3:
 			kinds["magmaboss"] = true
+		5:
+			kinds["iceboss"] = true
 	var cover := CanvasLayer.new()
 	cover.layer = 90
 	var bg := ColorRect.new()
@@ -274,6 +301,11 @@ func _warmup() -> void:
 		Fx.particles(warm, warm.position + Vector3(0, 1, 0), c, 4)
 	Fx.dust(warm, warm.position)
 	Fx.text(warm, warm.position + Vector3(0, 2, 0), "!", Color.WHITE, 96, 0.1)
+	if level_id == 5:
+		var ice := Node3D.new()
+		warm.add_child(ice)
+		Models.box(ice, Vector3(1, 1, 1), Vector3(0, 1, 1), IceHazard.ice_mat())
+		Models.box(ice, Vector3(1, 1, 1), Vector3(1, 1, 1), IceHazard.block_mat())
 	if level_id == 3:
 		var lava := Node3D.new()
 		warm.add_child(lava)
@@ -1079,6 +1111,11 @@ func on_enemy_died(m: Monkey) -> void:
 		_boss_defeated()
 
 
+## Насколько скользко под ногами (0 — не скользко). Ледяной уровень переопределяет.
+func slip_at(_p: Vector3) -> float:
+	return 0.0
+
+
 func on_boss_hp(_b: Fighter) -> void:
 	pass
 
@@ -1141,7 +1178,7 @@ func _finish(won: bool) -> void:
 		list.append({"hero": h.hero_id, "score": h.score})
 	Game.last_result = {"won": won, "score": total, "heroes": list, "level": level_id}
 	if smoke:
-		print("SMOKE_RESULT level=%d won=%s score=%d" % [level_id, won, total])
+		print("SMOKE_RESULT level=%d won=%s score=%d t=%.0f" % [level_id, won, total, Engine.get_physics_frames() / 30.0])
 		get_tree().quit()
 		return
 	Game.goto("result")

@@ -14,7 +14,7 @@ const GAP := 18.0
 const CAR_NAMES := {
 	"tractor": "Трактор", "suv": "Джип", "mini": "Мини", "sport": "Спорткар",
 	"minivan": "Минивэн", "lambo": "Суперкар", "cross": "Кроссовер", "heli": "Вертолёт",
-	"moped": "Мопед", "plane": "Самолёт", "tank": "Танк", "train": "Поезд",
+	"moped": "Мопед", "plane": "Самолёт", "tank": "Танк", "train": "Поезд", "griffon": "Спасатель",
 }
 
 var cam: Camera3D
@@ -43,6 +43,11 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--select-demo"):
 		# для проверки экрана: два игрока, первый уже выбрал
 		slots = [{"device": -10, "cursor": 2, "locked": true}, {"device": -11, "cursor": 6, "locked": false}]
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--demo-heroes="):
+				var ids: PackedStringArray = a.trim_prefix("--demo-heroes=").split(",")
+				slots[0].cursor = Heroes.ORDER.find(ids[0])
+				slots[1].cursor = Heroes.ORDER.find(ids[1])
 		if OS.get_cmdline_user_args().has("--three"):
 			slots.append({"device": -12, "cursor": 4, "locked": true})
 			_celebrate(2)

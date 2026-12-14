@@ -22,6 +22,11 @@ const KINDS := {
 	"ember": {"hp": 34.0, "speed": 4.4, "dmg": 7.0, "reach": 1.3, "windup": 0.42, "size": 0.9, "points": 150, "dodge": 0.3, "leap": 0.55},
 	"lava": {"hp": 62.0, "speed": 3.3, "dmg": 9.0, "reach": 1.4, "windup": 0.55, "size": 1.05, "points": 300, "dodge": 0.15, "leap": 0.0},
 	"magma": {"hp": 150.0, "speed": 2.5, "dmg": 15.0, "reach": 1.8, "windup": 0.75, "size": 1.55, "points": 500, "dodge": 0.0, "leap": 0.0},
+	# Уровень 5, Антарктида: снежная (быстрая, скользит в подкате), ледяная (кидает
+	# ледяные шары, они замораживают) и йети (громила, удар по льду — ледяные шипы вокруг)
+	"snow": {"hp": 38.0, "speed": 4.6, "dmg": 8.0, "reach": 1.3, "windup": 0.4, "size": 0.92, "points": 150, "dodge": 0.35, "leap": 0.0},
+	"frost": {"hp": 60.0, "speed": 3.4, "dmg": 9.0, "reach": 1.4, "windup": 0.5, "size": 1.0, "points": 300, "dodge": 0.2, "leap": 0.0},
+	"yeti": {"hp": 175.0, "speed": 2.6, "dmg": 16.0, "reach": 1.9, "windup": 0.7, "size": 1.6, "points": 600, "dodge": 0.0, "leap": 0.0},
 }
 
 var kind := "small"
@@ -65,7 +70,7 @@ func setup(k: String) -> void:
 	points = int(c.points)
 	dodge_chance = float(c.dodge) * float(d.aggr)
 	leap_chance = float(c.leap)
-	heavy = k == "big" or k == "magma"
+	heavy = k in ["big", "magma", "yeti"]
 	flying = k == "jet"
 	hover_y = 2.3
 	attack_cd = randf_range(0.6, 1.4) / float(d.aggr)
@@ -112,6 +117,10 @@ const RIGS := {
 	"lava": {"rig": "m_macaque", "tint": Color(1.1, 0.55, 0.4), "glow": Color(0.9, 0.25, 0.0)},
 	"magma": {"rig": "m_lava", "scale": 1.1},
 	"magmaboss": {"rig": "m_lava", "scale": 1.15},
+	"snow": {"rig": "m_chimp", "frost": 0.42, "frost_color": Color(0.75, 0.88, 1.0), "glow_energy": 0.55},
+	"frost": {"rig": "m_macaque", "frost": 0.7, "frost_color": Color(0.62, 0.84, 1.0), "glow": Color(0.2, 0.55, 1.0), "glow_energy": 0.7},
+	"yeti": {"rig": "m_orangutan", "scale": 1.05, "frost": 0.75, "frost_color": Color(0.92, 0.95, 1.0), "glow": Color(0.3, 0.55, 1.0), "glow_energy": 0.35},
+	"iceboss": {"rig": "m_muscular", "scale": 1.0, "frost": 0.6, "frost_color": Color(0.5, 0.72, 1.0), "glow": Color(0.25, 0.6, 1.0), "glow_energy": 0.45},
 }
 ## Высота моделей со скелетом подобрана под прежние обезьяны (около 1,4 м при size = 1).
 const RIG_SCALE := 0.7
@@ -249,7 +258,7 @@ func _tick(dt: float) -> void:
 
 func _do_attack() -> void:
 	var dm := dmg * float(Game.diff().enemy_dmg)
-	var launch := kind == "big" or kind == "magma"
+	var launch := kind in ["big", "magma", "yeti"]
 	Fx.swoosh(level, chest() + Vector3(facing * 0.5, -0.2, 0.2), facing, Color("ffd0a0"), 0.6 * size)
 	level.hit_heroes(self, reach, dm, Vector3(facing * (8.0 if launch else 3.0), 6.0 if launch else 0.0, 0), launch)
 
@@ -315,7 +324,20 @@ func _think(dt: float) -> void:
 					token_t = 0.0
 					_start_special("lavaball")
 					return
-			"magma":
+			"frost":
+				if dist > 3.0 and dist < 10.0 and level.take_token(self, true):
+					has_token = true
+					token_t = 0.0
+					_start_special("iceball")
+					return
+			"snow":
+				# подкат по льду: разгоняется и проезжает на животе под ноги герою
+				if dist > 2.5 and dist < 6.5 and absf(d.z) < 1.2 and randf() < dt * 1.5 and level.take_token(self):
+					has_token = true
+					token_t = 0.0
+					_start_special("slide")
+					return
+			"magma", "yeti":
 				if dist < 3.2 and absf(d.z) < 2.0 and randf() < 0.45 and level.take_token(self):
 					has_token = true
 					token_t = 0.0
@@ -340,7 +362,7 @@ func _think(dt: float) -> void:
 
 	# 5. Ближний бой
 	var in_range := absf(d.x) < reach + 0.15 and absf(d.z) < 0.5
-	if kind != "bomber" and kind != "jet" and kind != "lava":
+	if kind not in ["bomber", "jet", "lava", "frost"]:
 		if in_range and attack_cd <= 0.0 and (has_token or level.take_token(self)):
 			has_token = true
 			token_t = 0.0
@@ -349,9 +371,12 @@ func _think(dt: float) -> void:
 
 	# 6. Куда идти: с жетоном — вплотную, без — кружим на дистанции и делаем обманки
 	var want: Vector3
-	if kind == "bomber" or kind == "lava":
+	if kind in ["bomber", "lava", "frost"]:
 		var keep := 6.0
 		want = tp + Vector3(side * keep, 0, sin(anim_t * 0.9 + phase) * 2.0)
+		# метатели держат дистанцию, но не уходят за край экрана (иначе до них не дотянуться)
+		var half: float = level.VIEW_HALF - 1.2
+		want.x = clampf(want.x, level.cam_x - half, level.cam_x + half)
 	elif kind == "jet":
 		want = tp + Vector3(side * 3.5, 0, sin(anim_t * 1.2 + phase) * 2.0)
 	elif has_token or attack_cd <= 0.0:
@@ -426,10 +451,45 @@ func _special(dt: float) -> void:
 					Sfx.play("whoosh", 0.2, -4.0)
 			if t > 0.9:
 				_finish_special()
+		"iceball":
+			# лепит ледяной шар и бросает туда, где окажется герой; попадание замораживает
+			if t > 0.5 and not _hit_done:
+				_hit_done = true
+				if target and is_instance_valid(target):
+					var tp := target.global_position + target.vel * 0.6
+					IceHazard.spawn(level, "iceball", tp, {"from": global_position + Vector3(facing * 0.4, 1.8, 0),
+						"flight": 1.0, "radius": 1.3, "dmg": dmg})
+					Sfx.play("whoosh", 0.2, -4.0)
+			if t > 0.9:
+				_finish_special()
+		"slide":
+			if t < 0.35:
+				vel = Vector3.ZERO
+			elif t < 1.15:
+				vel = Vector3(facing * 10.0, 0, 0)
+				if int(t * 20) % 2 == 0:
+					Fx.particles(level, global_position + Vector3(0, 0.2, 0), Color("e8f6ff"), 3, 3.0, 0.4, 0.1)
+				if not _hit_done:
+					for h in level.heroes_in_radius(global_position, 1.0):
+						if h.on_ground():
+							_hit_done = true
+							h.take_hit(self, dmg * float(Game.diff().enemy_dmg), Vector3(facing * 5.0, 9.0, 0), true)
+			else:
+				_finish_special()
 		"pound":
-			# удар двумя кулаками в землю — огненное кольцо вокруг
+			# удар двумя кулаками в землю — огненное (у йети — ледяное) кольцо вокруг
 			if t < 0.05:
 				Fx.warn_circle(level, global_position, 2.5, 0.8)
+			if t > 0.8 and not _hit_done and kind == "yeti":
+				_hit_done = true
+				Fx.ring(level, global_position + Vector3(0, 0.05, 0), Color("9ee8ff"), 2.8, 0.5)
+				Fx.particles(level, global_position + Vector3(0, 0.3, 0), Color("e8f8ff"), 18, 7.0, 0.6, 0.12)
+				IceHazard.spike_ring(level, global_position, 2.4, 6)
+				Sfx.play("boom", 0.1, -3.0)
+				level.shake(0.3)
+				for h in level.heroes_in_radius(global_position, 2.5):
+					if h.on_ground():
+						h.take_hit(self, dmg * float(Game.diff().enemy_dmg), Vector3(sign(h.global_position.x - global_position.x + 0.01) * 8.0, 7.0, 0), true)
 			if t > 0.8 and not _hit_done:
 				_hit_done = true
 				Fx.ring(level, global_position + Vector3(0, 0.05, 0), Color("ff7a1a"), 2.8, 0.5)
@@ -489,10 +549,12 @@ func pose_name() -> String:
 			return "idle"
 		S.SPECIAL:
 			match move:
-				"throw", "boomerang", "lavaball":
+				"throw", "boomerang", "lavaball", "iceball":
 					return "windup" if state_t < (0.3 if move == "boomerang" else 0.45) else "throw"
 				"pound":
 					return "windup" if state_t < 0.8 else "slam"
+				"slide":
+					return "crouch" if state_t < 0.35 else "air"
 				"swoop":
 					return "jump"
 		S.JUMP:
@@ -522,5 +584,8 @@ func _visuals(dt: float) -> void:
 			f.scale = Vector3(1.0, k, 1.0)
 	if kind in ["ember", "lava", "magma"] and level and state not in [S.DEAD] and randf() < dt * 6.0:
 		Fx.particles(level, global_position + Vector3(randf_range(-0.3, 0.3), 1.0 * size, 0), Color("ff8a20"), 1, 1.5, 0.6, 0.05, 3.0)
+	# от ледяных злодеев идёт морозный пар
+	if kind in ["frost", "yeti", "iceboss"] and level and state not in [S.DEAD] and randf() < dt * 4.0:
+		Fx.particles(level, global_position + Vector3(randf_range(-0.3, 0.3), 1.1 * size, 0), Color(0.8, 0.95, 1.0, 0.7), 1, 0.8, 0.9, 0.08 * size, 0.5)
 	if flying and state not in [S.AIR, S.DOWN, S.DEAD] and level and int(anim_t * 20) % 3 == 0:
 		Fx.particles(level, global_position + Vector3(0, 0.6, 0), Color("ffa030"), 2, 2.0, 0.3, 0.07, -6.0)

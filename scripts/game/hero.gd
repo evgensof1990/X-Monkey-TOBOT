@@ -24,6 +24,7 @@ var out := false
 var merged := false      # сейчас внутри большого тобота
 var riding := false      # летит на ховербайке
 var carrying: Node = null
+var pilot: ShipPilot = null   # уровень 4: тобот летит на корабле
 
 var combo := 0
 var combo_queued := false
@@ -150,6 +151,9 @@ func _tick(dt: float) -> void:
 		if respawn_t < 0.0:
 			_respawn()
 		return
+	if pilot:
+		pilot.tick(dt)
+		return
 	if _just("combine") and level and level.has_method("try_combine"):
 		level.try_combine(self)
 	if riding:
@@ -209,10 +213,21 @@ func _tick(dt: float) -> void:
 		carrying = null
 
 
-func _ground_move(_dt: float, speed: float) -> void:
+func _ground_move(dt: float, speed: float) -> void:
 	var mv := _mv()
-	vel.x = mv.x * speed
-	vel.z = mv.y * speed * 0.75
+	var slip := 0.0
+	if level and on_ground():
+		slip = level.slip_at(global_position)
+	if slip > 0.0:
+		# гладкий лёд: робот разгоняется и тормозит медленно, скользит
+		var acc := speed * (1.0 - slip) * 14.0 * dt
+		vel.x = move_toward(vel.x, mv.x * speed * 1.1, acc)
+		vel.z = move_toward(vel.z, mv.y * speed * 0.8, acc)
+		if vel.length() > 2.0 and int(anim_t * 15.0) % 3 == 0:
+			Fx.particles(level, global_position + Vector3(0, 0.1, 0), Color("dff6ff"), 1, 1.5, 0.3, 0.07, 0.0)
+	else:
+		vel.x = mv.x * speed
+		vel.z = mv.y * speed * 0.75
 	if absf(mv.x) > 0.15:
 		facing = 1 if mv.x > 0 else -1
 	var want: int = S.WALK if mv.length() > 0.15 else S.IDLE
@@ -393,7 +408,7 @@ func _car_tick(dt: float) -> void:
 		slip = absf(heading.signed_angle_to(flat.normalized(), Vector3.UP))
 	car_drift = move_toward(car_drift, signf(heading.signed_angle_to(flat.normalized() if flat.length() > 0.1 else heading, Vector3.UP)) * minf(slip, 0.6), dt * 4.0)
 	_skid_t -= dt
-	if slip > 0.2 and not String(data.car) in ["plane", "heli"]:
+	if slip > 0.2 and not String(data.car) in ["plane", "heli", "griffon"]:
 		if _skid_t <= 0.0:
 			_skid_t = 0.035
 			_skid_mark(heading)
@@ -475,7 +490,32 @@ func _skid_mark(heading: Vector3) -> void:
 		Fx.dust(level, back + Vector3(0, 0.15, 0), 3, 0.22)
 
 
+## Сесть в космический корабль (уровень 4): робот прячется, видна тарелка.
+func board_ship() -> void:
+	if pilot:
+		return
+	pilot = ShipPilot.new()
+	add_child(pilot)
+	pilot.setup(self, level)
+	model.visible = false
+	shadow.visible = false
+	var ring := get_node_or_null("ring")
+	if ring:
+		ring.visible = false
+	flying = true
+
+
+func _integrate(dt: float) -> void:
+	if pilot:
+		pilot.integrate(dt)
+		return
+	super._integrate(dt)
+
+
 func _visuals(dt: float) -> void:
+	if pilot:
+		pilot.visuals(dt)
+		return
 	super._visuals(dt)
 	if state == S.CAR and model:
 		model.rotation.y = car_yaw
@@ -529,7 +569,7 @@ func pose_name() -> String:
 					return "cheer" if state_t > 0.2 else "crouch"
 				"H":
 					return "jump" if state_t < 1.5 else "fall"
-				"P", "L", "E":
+				"P", "L", "E", "S":
 					return "idle"
 				"B":
 					return "crouch" if state_t < 0.3 else ("spin" if state_t < 1.5 else "punch2")
@@ -588,6 +628,12 @@ func _try_super() -> void:
 
 func _end_super() -> void:
 	invuln = 0.5
+	for pair in _lasso:
+		if is_instance_valid(pair[1]):
+			(pair[1] as Node).queue_free()
+		if is_instance_valid(pair[0]) and (pair[0] as Fighter).state == S.GRABBED:
+			(pair[0] as Fighter).set_state(S.AIR)
+	_lasso.clear()
 	if staff:
 		staff.visible = false
 	if beam:
@@ -629,6 +675,8 @@ func _super_tick(dt: float) -> void:
 			_super_b(dt)
 		"E":
 			_super_e(dt)
+		"S":
+			_super_s(dt)
 		_:
 			_super_y(dt)
 
@@ -1042,6 +1090,86 @@ func _super_e(dt: float) -> void:
 		_end_super()
 
 
+## S: «Спасательное лассо» — взлетает вертолётом, светящееся лассо ловит злодеев рядом,
+## поднимает их в небо и роняет так, что от удара о землю расходится волна.
+var _lasso: Array = []   # [[злодей, луч]]
+
+func _super_s(dt: float) -> void:
+	var t := state_t
+	var gold := Color("ffd23a")
+	if t - dt <= 0.0:
+		_super_vehicle(true)
+		Sfx.play("transform", 0.0)
+		_lasso.clear()
+	for r in car_rotors:
+		(r as Node3D).rotate_y(dt * 40.0)
+	if t < 0.5:
+		vel = Vector3(0, (3.2 - position.y) * 5.0, 0)
+		return
+	if t < 2.0:
+		# летим к самой большой толпе злодеев рядом
+		var goal := global_position
+		var near: Array = level.enemies_in_radius(global_position, 9.0)
+		if not near.is_empty():
+			var c := Vector3.ZERO
+			for e in near:
+				c += e.global_position
+			goal = c / near.size()
+		vel = Vector3(clampf((goal.x - position.x) * 3.0, -9.0, 9.0), (3.2 - position.y) * 5.0, clampf((goal.z - position.z) * 3.0, -6.0, 6.0))
+		if t - dt < 0.5:
+			Sfx.play("energy")
+			Fx.text(level, global_position + Vector3(0, 1.5, 0), "ЛАССО!", gold, 96)
+		# ловим всех, кто оказался под вертолётом
+		for e in level.enemies_in_radius(Vector3(position.x, 0, position.z), 3.2):
+			if _lasso.size() >= 6 or e.is_boss() or e.state == S.GRABBED:
+				continue
+			if super_hits.has("s|%d" % e.get_instance_id()):
+				continue
+			super_hits["s|%d" % e.get_instance_id()] = true
+			e.set_state(S.GRABBED)
+			e.vel = Vector3.ZERO
+			_lasso.append([e, Fx.beam(level, gold)])
+			Fx.ring(level, e.global_position + Vector3(0, 0.2, 0), gold, 1.2, 0.3)
+		var i := 0
+		for pair in _lasso:
+			var e: Fighter = pair[0]
+			if not is_instance_valid(e) or e.is_dead():
+				continue
+			var ang := t * 6.0 + i * TAU / maxf(1.0, _lasso.size())
+			var hold := global_position + Vector3(cos(ang) * 1.3, -1.6 + minf(1.0, (t - 0.5)) * 0.4, sin(ang) * 0.8)
+			e.global_position = e.global_position.lerp(hold, minf(1.0, dt * 6.0))
+			e.model.rotation.z = sin(t * 18.0 + i) * 0.5
+			Fx.place_beam(pair[1], global_position + Vector3(0, 0.3, 0), e.chest())
+			i += 1
+		# по боссу — несколько ударов лассо-хлыстом
+		var bs: Fighter = level.nearest_enemy(self, 7.0)
+		if bs and bs.is_boss() and int(t * 3) != int((t - dt) * 3):
+			Fx.laser(level, global_position, bs.chest(), gold, 1.2, 0.2)
+			_super_hit(bs, "sb%d" % int(t * 3), 14.0 * power(), Vector3.ZERO, false)
+		return
+	if not super_hits.has("drop"):
+		super_hits["drop"] = true
+		Sfx.play("boom")
+		level.shake(0.4)
+		for pair in _lasso:
+			var e: Fighter = pair[0]
+			if is_instance_valid(pair[1]):
+				(pair[1] as Node).queue_free()
+			if not is_instance_valid(e) or e.is_dead():
+				continue
+			e.model.rotation.z = 0
+			e.set_state(S.AIR)
+			e.invuln = 0
+			e.take_hit(self, 40.0 * power(), Vector3(sign(e.global_position.x - global_position.x + 0.01) * 5.0, -14.0, 0), true)
+			Fx.ring(level, Vector3(e.global_position.x, 0.1, e.global_position.z), gold, 2.4, 0.4)
+			Fx.dust(level, Vector3(e.global_position.x, 0.1, e.global_position.z), 6)
+		_lasso.clear()
+	vel = Vector3(0, -9.0, 0)
+	if on_ground() or t > 3.2:
+		_super_vehicle(false)
+		_end_super()
+
+
 static var _saber_scene: PackedScene
 
 
@@ -1162,6 +1290,8 @@ func _ride_tick(dt: float) -> void:
 # ------------------------------------------------------------------ ЖИЗНИ
 
 func take_hit(attacker: Node, dmg: float, knock: Vector3, launch: bool, stun: float = 0.3) -> bool:
+	if pilot:
+		return pilot.hit(dmg)
 	if state == S.SUPER or out or merged or respawn_t >= 0.0:
 		return false
 	if state == S.CAR:
@@ -1238,6 +1368,11 @@ func change_hero(id: String) -> void:
 	staff = null
 	back_rotor = null
 	_build_body()
+	if pilot:
+		model.visible = false
+		shadow.visible = false
+		(get_node("ring") as Node3D).visible = false
+		pilot.rebuild()
 	if player_index < Game.players.size():
 		Game.players[player_index]["hero"] = id
 
@@ -1248,6 +1383,9 @@ func _respawn() -> void:
 		change_hero(pick_id)
 	hp = max_hp
 	visible = true
+	if pilot:
+		pilot.on_respawn()
+		return
 	if level:
 		global_position = Vector3(level.cam_x - 3.0 + player_index * 2.0, 7.0, 0.0)
 	vel = Vector3.ZERO
@@ -1268,6 +1406,9 @@ func revive() -> void:
 # ------------------------------------------------------------------ БОТ (для автотеста)
 
 func _bot_think(dt: float) -> void:
+	if pilot:
+		pilot.bot_think(dt)
+		return
 	var v: Dictionary = Pads.virtual[device]
 	for a in ["attack", "jump", "dash", "super", "combine"]:
 		v[a] = false

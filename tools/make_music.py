@@ -304,6 +304,34 @@ SONGS = {
             C5-2 C5 Eb5 r G5 F#5 G5   Eb6-3 D6 C6-4   F5 Ab5 C6 F6-2 Eb6 C6 Ab5   B5-4 D6-2 G5-2
             C6 Eb6 C6 Ab5 Eb5-4   D6 F6 D6 Bb5 F5-4   G5 C6 Eb6 G6-2 F6 Eb6 D6   C6-6 r-2
             Ab5-2 F5-2 C6-2 Ab5-2   B5-2 G5-2 D6-2 B5-2   C6 Eb6 Ab6-2 G6 F6 Eb6 D6   B5-4 D6-2 G6-2"""),
+    # Уровень 4: звёздная погоня — быстрая, светлая, «летящая».
+    "music_level4": dict(
+        bpm=146, drums="drive", bass="synco", arp="updown", lead="saw",
+        chords="Em C G D Em C Am B C D G Em Am B C B",
+        melody="""
+            E5 G5 B5-2 E6-2 D6 B5   C6-3 B5 G5-4   D6 B5 G5 D5 G5-2 B5-2   A5-6 F#5-2
+            E5 G5 B5-2 E6-2 G6 F#6   E6-2 C6-2 G5-4   A5 C6 E6-2 D6 C6 B5-2   D#6-4 B5-2 F#5-2
+            G5-2 C6-2 E6-3 D6   F#6-2 D6-2 A5-4   B5 D6 G6-2 F#6 E6 D6-2   E6-6 r-2
+            A5 B5 C6-2 E6-2 C6-2   B5-2 D#6-2 F#6-4   G6 F#6 E6 C6 E6-2 G6-2   F#6-4 D#6-2 B5-2"""),
+    # Уровень 5: ледяная Антарктида — звонкая, прозрачная, с «провалами» без барабанов.
+    "music_level5": dict(
+        bpm=124, drums="groove", bass="slow", arp="8th", lead="sq", passes=3,
+        form="iabbgdabbgbd",
+        chords="Am F C G Am F Dm E F G Em Am Dm G E Am",
+        melody="""
+            A5-3 C6 E6-2 D6 C6   A5-4 r-2 E5 A5   G5-3 C6 E6-2 G6-2   D6-6 B5-2
+            A5-3 C6 E6-2 A6-2   G6 F6 E6 C6 A5-4   F6-2 E6-2 D6-2 A5-2   G#5-6 r-2
+            r-2 F5 A5 C6-2 F6-2   E6-3 D6 C6-2 G5-2   B5-2 E6-2 G6-3 F#6   E6-6 r-2
+            D6 E6 F6-2 A6-2 F6-2   D6-2 B5-2 G5-4   G#5-2 B5-2 E6-2 D6 B5   A5-8"""),
+    # Финальный босс: самая мощная и быстрая тема.
+    "music_boss5": dict(
+        bpm=156, drums="heavy", bass="gallop", arp="pulse", lead="saw",
+        chords="Dm Dm Bb C Dm Dm Gm A Bb C Dm Dm Gm A Bb A",
+        melody="""
+            D5-2 D5 F5 r A5 G#5 A5   D6-3 C6 A5-4   Bb5-2 A5 F5 D5-2 F5 Bb5   C6-3 E6 G6-4
+            D5-2 D5 F5 r A5 G#5 A5   F6-3 E6 D6-4   G5 Bb5 D6 G6-2 F6 D6 Bb5   C#6-4 E6-2 A5-2
+            D6 F6 D6 Bb5 F5-4   E6 G6 E6 C6 G5-4   A5 D6 F6 A6-2 G6 F6 E6   D6-6 r-2
+            Bb5-2 G5-2 D6-2 Bb5-2   C#6-2 A5-2 E6-2 C#6-2   D6 F6 Bb6-2 A6 G6 F6 E6   C#6-4 E6-2 A6-2"""),
 }
 
 

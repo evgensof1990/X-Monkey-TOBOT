@@ -518,6 +518,227 @@ static func build_fire_ground(parent: Node3D, x0: float, x1: float) -> void:
 	parent.add_child(sparks)
 
 
+# ---------------------------------------------------------------- УРОВЕНЬ 5
+
+## Антарктида полярной ночью: северное (южное!) сияние на небе, низкое бледное солнце,
+## ледяные горы на горизонте, айсберги в тёмном море, луна. Возвращает far/mid для параллакса.
+static func build_ice_env(parent: Node3D) -> Dictionary:
+	var env := make_env(Color("0a1628"), Color("8aa8d8"), 0.42, Color("10305a"), Color("3a78b0"))
+	env.tonemap_exposure = 0.88
+	env.glow_hdr_threshold = 1.5
+	env.background_mode = Environment.BG_SKY
+	env.sky = space_sky({
+		"neb_a": Color("18e08a"), "neb_b": Color("1a8ad0"), "neb_c": Color("b04ad0"),
+		"deep": Color("020a18"), "nebula_power": 1.25, "band_dir": Vector3(0.9, 0.6, 0.2),
+		"refl_top": Color("2a5080"), "refl_horizon": Color("a0d0f0"), "refl_energy": 0.8,
+	})
+	env.fog_enabled = true
+	env.fog_light_color = Color("3a5a88")
+	env.fog_density = 0.0055
+	env.fog_sky_affect = 0.0
+	env.glow_intensity = 0.6
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	make_sun(parent, Vector3(deg_to_rad(-38), deg_to_rad(-28), 0), 0.95, Color("dfe8ff"))
+	# зелёный отсвет сияния сверху-сзади
+	var aur := DirectionalLight3D.new()
+	aur.rotation = Vector3(deg_to_rad(-30), deg_to_rad(160), 0)
+	aur.light_energy = 0.3
+	aur.light_color = Color("5ae8c8")
+	aur.light_specular = 0.3
+	aur.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	parent.add_child(aur)
+
+	var far := Node3D.new()
+	far.name = "far"
+	parent.add_child(far)
+	build_planet(far, Vector3(-58, 30, -190), 9.0, {
+		"c1": Color("8a96b0"), "c2": Color("e0e8f8"), "c3": Color("b0bcd8"), "atmo": Color("bfe0ff"),
+		"light": Vector3(-0.6, 0.5, 0.6), "band_freq": 4.0, "halo": 0.7,
+	})
+	star_glow(far, Vector3(70, 6, -230), 40.0, Color("ffe8c8"), 1.2)
+	# ледяные горы на горизонте
+	var snow_far := Models.mat(Color("b8c8e0"), 0.0, 0.8)
+	var rock_far := Models.mat(Color("2a3448"), 0.05, 0.9)
+	for i in 9:
+		var x := -150.0 + i * 38.0 + (i % 3) * 9.0
+		var h := 30.0 + float((i * 41) % 7) * 6.0
+		var z := -170.0 - float(i % 3) * 22.0
+		var c := Models.cyl(far, h * 0.75, h, Vector3(x, -22.0 + h * 0.5, z), rock_far, Vector3(0, i * 0.7, 0), 0.0)
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cap := Models.cyl(far, h * 0.38, h * 0.5, Vector3(x, -22.0 + h * 0.75 + 0.3, z), snow_far, Vector3(0, i * 0.7, 0), 0.0)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var mid := Node3D.new()
+	mid.name = "mid"
+	parent.add_child(mid)
+	# айсберги в море
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var berg := Models.mat(Color("a8c4e0"), 0.05, 0.3)
+	var berg_side := Models.mat(Color("5a90c8"), 0.1, 0.15)
+	for i in 18:
+		var x := rng.randf_range(-90.0, 170.0)
+		var z := rng.randf_range(-95.0, -40.0)
+		var w := rng.randf_range(5.0, 14.0)
+		var h := rng.randf_range(3.0, 10.0)
+		# айсберг: широкая плоская глыба, наполовину в воде
+		var b := Models.cyl(mid, w * 0.5, h * 0.5, Vector3(x, -3.0 + h * 0.2, z), berg_side if i % 3 == 0 else berg, Vector3(rng.randf_range(-0.08, 0.08), rng.randf() * TAU, rng.randf_range(-0.08, 0.08)), w * 0.38)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var top := Models.cyl(mid, w * 0.36, h * 0.25, Vector3(x + w * 0.08, -3.0 + h * 0.45 + h * 0.1, z), berg, Vector3(0.05, rng.randf() * TAU, 0), w * 0.2)
+		top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"far": far, "mid": mid}
+
+
+## Ледяной шельф: плиты плотного снега с голубыми ледяными краями, сугробы,
+## обезьяний ледовый лагерь (палатки, бочки, флаги) позади, впереди — тёмная ледяная вода
+## с плавающими льдинами. patches — скользкие участки льда [[x, ширина], ...].
+static func build_ice_ground(parent: Node3D, x0: float, x1: float, patches: Array) -> void:
+	var w := PLATFORM_HALF_WIDTH * 2.0
+	var snow_a := Models.mat(Color("c4d4e8"), 0.0, 0.8)
+	var snow_b := Models.mat(Color("b8cae0"), 0.0, 0.85)
+	var ice_edge := Models.mat(Color("7cc4f0"), 0.1, 0.12)
+	var ice_deep := Models.mat(Color("2e78b8"), 0.1, 0.1)
+	var drift := Models.mat(Color("d0dcec"), 0.0, 0.9)
+	var tent := Models.mat(Color("c8462a"), 0.0, 0.7)
+	var barrel := Models.mat(Color("3a4a5a"), 0.6, 0.4)
+	var x := x0
+	var i := 0
+	while x < x1:
+		var len := 4.0
+		Models.box(parent, Vector3(len - 0.04, 0.5, w), Vector3(x + len / 2, -0.25, 0), snow_a if i % 2 == 0 else snow_b, Vector3.ZERO, 0.06)
+		# передний ледяной обрыв (видно толщу льда)
+		Models.box(parent, Vector3(len, 2.6, 0.6), Vector3(x + len / 2, -1.5, PLATFORM_HALF_WIDTH + 0.05), ice_edge, Vector3(0.0, 0.0, 0.02 * (i % 3 - 1)), 0.15)
+		Models.box(parent, Vector3(len * 0.8, 1.4, 0.4), Vector3(x + len / 2 + 0.3, -2.4, PLATFORM_HALF_WIDTH + 0.25), ice_deep, Vector3.ZERO, 0.2)
+		# задний бортик — снежный вал
+		var d := Models.sph(parent, 1.0, Vector3(x + len / 2, 0.0, -PLATFORM_HALF_WIDTH - 0.6), drift, Vector3(len * 0.6, 0.55, 0.9))
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		match i % 6:
+			0:
+				# палатка обезьяньего лагеря
+				var tx := x + 1.6
+				Models.cyl(parent, 1.1, 1.6, Vector3(tx, 0.8, -PLATFORM_HALF_WIDTH - 2.2), tent, Vector3.ZERO, 0.0)
+				Models.cyl(parent, 0.05, 2.4, Vector3(tx, 1.2, -PLATFORM_HALF_WIDTH - 2.2), barrel)
+				Models.box(parent, Vector3(0.6, 0.4, 0.02), Vector3(tx + 0.3, 2.2, -PLATFORM_HALF_WIDTH - 2.2), Models.mat(Color("ffd83a"), 0.0, 0.6))
+			1:
+				# ледяные кристаллы
+				for k in 3:
+					var cr := Models.cyl(parent, 0.3, 1.2 + k * 0.7, Vector3(x + 1.0 + k * 0.6, 0.4 + k * 0.35, -PLATFORM_HALF_WIDTH - 1.6), Models.glow(Color(0.55, 0.85, 1.0, 0.85), 1.1), Vector3(0.25 - k * 0.25, 0, 0.3 - k * 0.3), 0.02)
+					cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			2:
+				for k in 3:
+					Models.cyl(parent, 0.32, 0.8, Vector3(x + 1.2 + k * 0.7, 0.4, -PLATFORM_HALF_WIDTH - 1.4 - (k % 2) * 0.5), barrel)
+			4:
+				var big := Models.sph(parent, 1.0, Vector3(x + 2.0, 0.3, -PLATFORM_HALF_WIDTH - 2.4), drift, Vector3(2.2, 1.3, 1.4))
+				big.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		x += len
+		i += 1
+	# скользкий лёд: гладкие голубые участки (на них герои скользят)
+	var slick := StandardMaterial3D.new()
+	slick.albedo_color = Color("5aa0d8")
+	slick.metallic = 0.0
+	slick.roughness = 0.2
+	slick.metallic_specular = 0.35
+	slick.emission_enabled = true
+	slick.emission = Color("2a6aa0")
+	slick.emission_energy_multiplier = 0.25
+	for p in patches:
+		var px := float(p[0])
+		var pw := float(p[1])
+		var m := Models.box(parent, Vector3(pw, 0.04, w - 1.0), Vector3(px, 0.01, 0), slick, Vector3.ZERO, 0.02)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for k in 4:
+			var cr := Models.box(parent, Vector3(pw * 0.35, 0.01, 0.04), Vector3(px + randf_range(-pw * 0.3, pw * 0.3), 0.035, randf_range(-3.0, 3.0)), Models.mat(Color("e8f6ff"), 0.0, 0.2), Vector3(0, randf_range(-0.8, 0.8), 0))
+			cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# тёмная ледяная вода впереди и позади, на ней льдины
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color("0c2238")
+	water.metallic = 0.4
+	water.roughness = 0.05
+	var front := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(x1 - x0 + 80.0, 20.0)
+	front.mesh = pm
+	front.material_override = water
+	front.position = Vector3((x0 + x1) / 2.0, -1.6, PLATFORM_HALF_WIDTH + 10.0)
+	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(front)
+	var back := MeshInstance3D.new()
+	var pm2 := PlaneMesh.new()
+	pm2.size = Vector2(x1 - x0 + 260.0, 150.0)
+	back.mesh = pm2
+	back.material_override = water
+	back.position = Vector3((x0 + x1) / 2.0, -2.5, -PLATFORM_HALF_WIDTH - 75.0)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(back)
+	var floe := Models.mat(Color("e6f0fa"), 0.0, 0.6)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var fx := x0
+	while fx < x1 + 20.0:
+		var f := Models.cyl(parent, rng.randf_range(0.8, 2.0), 0.3, Vector3(fx, -1.5, PLATFORM_HALF_WIDTH + rng.randf_range(2.0, 7.0)), floe, Vector3(0, rng.randf(), 0), -1.0)
+		f.scale = Vector3(1.0, 1.0, rng.randf_range(0.5, 0.9))
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fx += rng.randf_range(4.0, 9.0)
+	# ледяная арена босса: замёрзшее озеро с трещинами
+	var lake := StandardMaterial3D.new()
+	lake.albedo_color = Color("6ab0e0")
+	lake.metallic = 0.0
+	lake.roughness = 0.22
+	lake.metallic_specular = 0.35
+	lake.emission_enabled = true
+	lake.emission = Color("1a4a80")
+	lake.emission_energy_multiplier = 0.3
+	var bx := x1 - 22.0
+	var lm := Models.box(parent, Vector3(20.0, 0.04, w - 0.6), Vector3(bx, 0.012, 0), lake, Vector3.ZERO, 0.02)
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for k in 10:
+		var cr := Models.box(parent, Vector3(randf_range(2.0, 5.0), 0.01, 0.05), Vector3(bx + randf_range(-9, 9), 0.04, randf_range(-3.6, 3.6)), Models.mat(Color("f0faff"), 0.0, 0.2), Vector3(0, randf_range(-1.2, 1.2), 0))
+		cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ледяной трон-дворец Императора позади арены
+	var palace := Models.mat(Color("9fd0f4"), 0.15, 0.1)
+	for k in 5:
+		var px := bx - 6.0 + k * 3.0
+		var ph := 6.0 + (2 - absi(k - 2)) * 3.5
+		var sp := Models.cyl(parent, 1.1, ph, Vector3(px, ph * 0.5 - 0.3, -PLATFORM_HALF_WIDTH - 4.5), palace, Vector3.ZERO, 0.05)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	star_glow(parent, Vector3(bx, 9.0, -PLATFORM_HALF_WIDTH - 5.5), 9.0, Color("6ad8ff"), 1.0)
+
+
+## Снег. Эмиттер ставится у камеры и ездит вместе с ней.
+static func snowfall(amount: int, strong: bool) -> CPUParticles3D:
+	var sn := CPUParticles3D.new()
+	sn.amount = amount
+	sn.lifetime = 3.0 if strong else 6.0
+	sn.preprocess = 4.0
+	sn.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sn.emission_box_extents = Vector3(16.0, 0.5, 8.0)
+	sn.direction = Vector3(-1.0 if strong else -0.15, -1, 0)
+	sn.spread = 12.0
+	sn.initial_velocity_min = 6.0 if strong else 1.0
+	sn.initial_velocity_max = 10.0 if strong else 2.0
+	sn.gravity = Vector3(-10.0 if strong else -0.3, -1.5, 0)
+	sn.scale_amount_min = 0.6
+	sn.scale_amount_max = 1.4
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.09, 0.09) if not strong else Vector2(0.22, 0.06)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.vertex_color_use_as_albedo = true
+	sm.albedo_texture = _soft_dot()
+	qm.material = sm
+	sn.mesh = qm
+	sn.color = Color(1, 1, 1, 0.9 if not strong else 0.7)
+	return sn
+
+
 # ---------------------------------------------------------------- УРОВЕНЬ 2
 
 ## Свет и фон для шахты на астероиде: тёплый оранжево-фиолетовый.

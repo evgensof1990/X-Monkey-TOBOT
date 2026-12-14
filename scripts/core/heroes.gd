@@ -2,7 +2,7 @@ class_name Heroes
 ## Описание героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
 ## primary — основной цвет, secondary — второй, accent — третий, rim — цвет дисков колёс.
 
-const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E", "S"]
 
 
 static func data(id: String) -> Dictionary:
@@ -116,6 +116,16 @@ static func data(id: String) -> Dictionary:
 				"super_name": "Экспресс",
 				"desc": "Машинист. Превращается в скоростной поезд.",
 				"super_desc": "Гудит и мчится поездом через весь экран, сбивая всех злодеев на пути!",
+			}
+		"S":
+			return {
+				"id": "S", "name": "Тобот S",
+				"primary": Color("ffc81e"), "secondary": Color("2a2c34"), "accent": Color("e0303c"), "dark": Color("3a2a10"),
+				"glass": Color("9fd0ff"), "eye": Color("7df0ff"), "rim": Color("c9ced6"),
+				"car": "griffon", "rig": "cowgirl", "speed": 5.8, "power": 1.05, "hp": 110.0, "size": 1.0,
+				"super_name": "Спасательное лассо",
+				"desc": "Отважная спасательница. Превращается в жёлтый вертолёт.",
+				"super_desc": "Взлетает вертолётом, ловит злодеев светящимся лассо, поднимает в небо и роняет!",
 			}
 		_:
 			return {

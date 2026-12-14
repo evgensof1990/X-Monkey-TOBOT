@@ -24,6 +24,7 @@ const SCENES := {
 	"medic": "res://assets/models/robots/medic.glb",
 	"b_tank": "res://assets/models/robots/b_tank.glb",
 	"r_train": "res://assets/models/robots/r_train.glb",
+	"cowgirl": "res://assets/models/robots/cowgirl.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
 	"m_chimp": "res://assets/models/monkeys/chimp.glb",
 	"m_simio": "res://assets/models/monkeys/simio.glb",
@@ -36,7 +37,7 @@ const SCENES := {
 ## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
 const WHITE_TINT := {"pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
 ## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
-const LUM_REF := {"z_bulky": 0.62}
+const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -173,6 +174,9 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 
 ## Злодеи оставляют свои текстуры; огненные варианты подкрашиваются и светятся.
 func _tint(inst: Node, d: Dictionary, key: String) -> void:
+	if d.has("frost"):
+		_frost(inst, d, key)
+		return
 	if not d.has("tint"):
 		return
 	var tint: Color = d.tint
@@ -192,6 +196,34 @@ func _tint(inst: Node, d: Dictionary, key: String) -> void:
 					t.emission = glow
 					t.emission_energy_multiplier = 0.22
 				_recolor_cache[ck] = t
+			m.set_surface_override_material(i, _recolor_cache[ck])
+
+
+## Ледяные злодеи (уровень 5): шерсть светлеет до снежно-голубой, края светятся холодом.
+func _frost(inst: Node, d: Dictionary, key: String) -> void:
+	var sh: Shader = load("res://shaders/frost_tint.gdshader")
+	var amount := float(d.frost)
+	var fc: Color = d.get("frost_color", Color(0.82, 0.93, 1.0))
+	var glow: Color = d.get("glow", Color(0.25, 0.6, 1.0))
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if src == null:
+				continue
+			var ck := "frost|%s|%s|%d|%s|%s" % [key, m.name, i, amount, fc.to_html()]
+			if not _recolor_cache.has(ck):
+				var sm := ShaderMaterial.new()
+				sm.shader = sh
+				sm.set_shader_parameter("albedo", src.albedo_color)
+				if src.albedo_texture:
+					sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+					sm.set_shader_parameter("has_tex", true)
+				sm.set_shader_parameter("frost", fc)
+				sm.set_shader_parameter("amount", amount)
+				sm.set_shader_parameter("glow", glow)
+				sm.set_shader_parameter("glow_energy", float(d.get("glow_energy", 0.4)))
+				_recolor_cache[ck] = sm
 			m.set_surface_override_material(i, _recolor_cache[ck])
 
 

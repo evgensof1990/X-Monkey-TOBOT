@@ -9,6 +9,9 @@ const SCREENS := {
 	"result": preload("res://scripts/ui/result_screen.gd"),
 }
 
+const SpaceLevelScript := preload("res://scripts/game/space_level.gd")
+const IceLevelScript := preload("res://scripts/game/ice_level.gd")
+
 var current: Node = null
 
 
@@ -29,12 +32,22 @@ func _ready() -> void:
 			b = "L"
 		if args.has("--train"):
 			a = "E"
+		if args.has("--new-hero"):
+			a = "S"
 		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
 		if args.has("--three"):
 			Pads.virtual[102] = {}
 			Game.players.append({"device": 102, "hero": "B" if args.has("--v8-heroes") else "D", "bot": true})
 		var lv := 3 if args.has("--level3") else (2 if args.has("--level2") else 1)
-		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": lv})
+		if args.has("--level4"):
+			lv = 4
+		if args.has("--level5"):
+			lv = 5
+		var wv := 0
+		for a2 in args:
+			if String(a2).begins_with("--wave="):
+				wv = int(String(a2).substr(7))
+		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": lv, "wave": wv})
 	elif args.has("--options"):
 		show_screen("options")
 	elif args.has("--select"):
@@ -49,7 +62,13 @@ func show_screen(screen: String, data: Dictionary = {}) -> void:
 	if current:
 		current.queue_free()
 		current = null
-	var s: Node = SCREENS[screen].new()
+	var s: Node
+	if screen == "level" and int(data.get("level", 1)) == 4:
+		s = SpaceLevelScript.new()
+	elif screen == "level" and int(data.get("level", 1)) == 5:
+		s = IceLevelScript.new()
+	else:
+		s = SCREENS[screen].new()
 	if s.has_method("setup"):
 		s.setup(data)
 	add_child(s)

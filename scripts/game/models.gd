@@ -567,6 +567,7 @@ const CAR_MODELS := {
 	"plane": "res://assets/models/cars/plane.glb",
 	"tank": "res://assets/models/cars/tank.glb",
 	"train": "res://assets/models/cars/train.glb",
+	"griffon": "res://assets/models/cars/griffon.glb",
 }
 
 
@@ -582,7 +583,7 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var inst: Node3D = (_mat_cache[key] as PackedScene).instantiate()
 	car.add_child(inst)
 	var rotors: Array = []
-	if String(d.car) == "heli":
+	if String(d.car) in ["heli", "griffon"]:
 		inst.position.y = 0.45
 	elif String(d.car) == "plane":
 		inst.position.y = 0.7      # самолёт летит низко над полом

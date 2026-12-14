@@ -39,7 +39,8 @@
 * `patrol.glb` (Тобот P) — "Patrol Bot" (https://sketchfab.com/3d-models/patrol-bot-7303f2cc0edf40cdad2c93a45df4de47) by rhys_ICE_P.
 * `medic.glb` (Тобот L) — "Medical Assistance Bot" (https://sketchfab.com/3d-models/medical-assistance-bot-cb494908e11543699d682bb2c71f0817) by SlagPerch 3D.
 * `b_tank.glb` (Тобот B) — "Mech bot" (https://sketchfab.com/3d-models/mech-bot-05d0256833024ce1b8e55f719207b0b5) by supFOLLOWboy.
-* `r_train.glb` (Тобот E) — "Unstable Robot" (https://sketchfab.com/3d-models/unstable-robot-d2e312bfaa6740af94bf7432d5e2faa5) by kalsloos.
+* `r_train.glb` (Тобот E) — "Unstable Robot" (https://sketchfab.com/3d-models/unstable-robot-d2e312bfaa6740af94bf7432d5e2faa5) by kalsloos. В версии 10 скелет пересобран заново (раньше вся модель была сжата в голову и робот выглядел крошечным).
+* `cowgirl.glb` (Тобот S) — "Augmentcowgirl" (https://sketchfab.com/3d-models/augmentcowgirl-a16f8d6da82440e6b167d54c65f227e4) by HybridAone, CC BY 4.0. Упрощена, добавлен скелет, движения перенесены с остальных роботов.
 
 ## Машины новых тоботов (`assets/models/cars/`)
 
@@ -48,6 +49,7 @@
 * `moped.glb` (Тобот P) — "Honda Monkey 125 2019 | www.vecarz.com" (https://sketchfab.com/3d-models/honda-monkey-125-2019-wwwvecarzcom-fbfe8ea6ecd349c9a827541bccaf351b) by vecarz, лицензия CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/) — только некоммерческое использование.
 * `plane.glb` (Тобот L) — "L-39 Chibi" (https://sketchfab.com/3d-models/l-39-chibi-2dbbb360194b48569cae75ce8a65a9da) by Oleh, CC BY 4.0.
 * `tank.glb` (Тобот B) — "Tank Tiger 2" (https://sketchfab.com/3d-models/tank-tiger-2-f23650309a294143a7811737ca314219) by maximus0075550, CC BY 4.0.
+* `griffon.glb` (Тобот S) — "Bell CH-146 Griffon" (https://sketchfab.com/3d-models/bell-ch-146-griffon-3f6ff604c6c24ad4a08107357e59b29e) by helijah, лицензия Sketchfab Standard (https://sketchfab.com/licenses). Оставлены корпус и винт, упрощена.
 * `train.glb` (Тобот E) — "Train - Intercity 125 Executive with Buffers" (https://sketchfab.com/3d-models/train-intercity-125-executive-with-buffers-d42ffaa6d0d14f7fadad06e000d6d2a3) by timblewee, CC BY 4.0.
 
 ## Злодеи (`assets/models/monkeys/`)
@@ -61,6 +63,15 @@
 * `simio.glb` (подрывник) — "Simio Monkey dancing" (https://sketchfab.com/3d-models/simio-monkey-dancing-3ba199e0a78546598f868e86d78495a0) by pepetrincado.
 * `muscular.glb` (босс уровня 1) — "Muscular Monkey" (https://sketchfab.com/3d-models/muscular-monkey-219dfb4d70af4c3a9325f4f31357ff5c) by kingmoon3D.
 * `lava_monster.glb` (магмовый громила и босс уровня 3) — "lava monster" (https://sketchfab.com/3d-models/lava-monster-2e2a1eac6f834857af5347a0662b075d) by Satwik.Bandi.
+
+Пятый уровень: те же модели, перекрашенные шейдером в «ледяные» (`shaders/frost_tint.gdshader`):
+снежная мартышка — chimp, ледяная — macaque, йети — orangutan, Ледяной Император — muscular.
+
+## Космос (`assets/models/space/`, уровень 4)
+
+* `ship.glb` (корабли тоботов) — "Nave Espacial UFO" (https://sketchfab.com/3d-models/nave-espacial-ufo-f7a5527258ce49dbad645bd4d1530a09) by olamultimedia, CC BY 4.0. Перекрашивается в цвет героя.
+* `saucer.glb` (обезьяньи тарелки) — "UFO" (https://sketchfab.com/3d-models/ufo-75655f43c4fc4c56ab60746caf7119fe) by sebslom, CC BY 4.0, упрощена.
+* `flagship.glb` (босс — Обезьяний флагман) — "UFO" (https://sketchfab.com/3d-models/ufo-a6d6fbbfb8814314846e86e19fd09a93) by noe-3d.at, лицензия CC BY-NC 4.0 (http://creativecommons.org/licenses/by-nc/4.0/) — только некоммерческое использование. Убрана подставка, выровнена, сильно упрощена.
 
 ## Эффекты (`assets/models/fx/`)
 

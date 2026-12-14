@@ -2,6 +2,8 @@ class_name Item
 extends Node3D
 ## Предметы и снаряды на уровне: бомбы, пузыри Pi, бананаранг ниндзя,
 ## энергошар шагохода, батарейка (лечение) и ящик (ломается, внутри бомбы).
+## Уровень 5: пингвин во льду (разбей лёд — пингвин спасён) и снежный ком лавины
+## (катится на героев, его можно разбить тремя ударами).
 
 var level: Node
 var kind := "bomb"
@@ -51,6 +53,13 @@ func _ready() -> void:
 		"crate":
 			Models.build_crate(model)
 			hp = 2
+		"penguin":
+			_build_penguin()
+			hp = 2
+		"snowball":
+			_build_snowball()
+			hp = 3
+			state = "flying"
 	_shadow = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.35
@@ -63,6 +72,56 @@ func _ready() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow.material_override = sm
 	add_child(_shadow)
+	if kind == "snowball":
+		_shadow.scale = Vector3(3.2, 1, 3.2)
+	elif kind == "penguin":
+		_shadow.scale = Vector3(1.8, 1, 1.8)
+
+
+func _build_penguin() -> void:
+	var p := Models.pivot(model, Vector3.ZERO, "bird")
+	var black := Models.mat(Color("1a1c26"), 0.1, 0.45)
+	var white := Models.mat(Color("f4f6fa"), 0.0, 0.6)
+	var orange := Models.mat(Color("ff9a1a"), 0.1, 0.5)
+	Models.sph(p, 0.3, Vector3(0, 0.45, 0), black, Vector3(1.0, 1.45, 0.9))
+	Models.sph(p, 0.25, Vector3(0, 0.42, 0.1), white, Vector3(0.95, 1.4, 0.8))
+	Models.sph(p, 0.2, Vector3(0, 0.95, 0.02), black)
+	Models.sph(p, 0.11, Vector3(0, 0.93, 0.12), white, Vector3(1.3, 0.9, 0.7))
+	for sd in [-1, 1]:
+		Models.sph(p, 0.04, Vector3(0.07 * sd, 0.99, 0.17), Models.mat(Color.WHITE, 0.0, 0.3))
+		Models.sph(p, 0.022, Vector3(0.075 * sd, 0.99, 0.2), black)
+		Models.box(p, Vector3(0.07, 0.36, 0.14), Vector3(0.3 * sd, 0.5, 0.0), black, Vector3(0, 0, 0.35 * sd), 0.03)
+		Models.box(p, Vector3(0.12, 0.04, 0.18), Vector3(0.1 * sd, 0.02, 0.08), orange, Vector3.ZERO, 0.02)
+	Models.cyl(p, 0.06, 0.16, Vector3(0, 0.92, 0.24), orange, Vector3(PI / 2, 0, 0), 0.0)
+	# ледяная глыба вокруг
+	var ice := Models.box(model, Vector3(1.0, 1.4, 0.9), Vector3(0, 0.66, 0), IceHazard.block_mat(), Vector3(0, 0.2, 0), 0.1)
+	ice.name = "ice"
+	ice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lbl := Label3D.new()
+	lbl.name = "help"
+	lbl.text = "SOS"
+	lbl.font_size = 64
+	lbl.pixel_size = 0.006
+	lbl.modulate = Color("9ee8ff")
+	lbl.outline_size = 12
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = Vector3(0, 1.75, 0)
+	model.add_child(lbl)
+
+
+func _build_snowball() -> void:
+	var p := Models.pivot(model, Vector3(0, 1.1, 0), "roll")
+	var snow := Models.mat(Color("eef6ff"), 0.0, 0.85)
+	Models.sph(p, 1.1, Vector3.ZERO, snow)
+	# комья и куски льда на поверхности — видно, что ком катится
+	for i in 9:
+		var a := TAU * i / 9.0
+		var b := (i % 3 - 1) * 0.7
+		var dir := Vector3(cos(a) * cos(b), sin(a) * cos(b), sin(b))
+		if i % 3 == 0:
+			Models.box(p, Vector3(0.35, 0.3, 0.3), dir * 1.0, IceHazard.ice_mat(), Vector3(a, b, 0.4), 0.05)
+		else:
+			Models.sph(p, 0.38, dir * 0.92, snow)
 
 
 func _bubble_mat() -> StandardMaterial3D:
@@ -133,9 +192,90 @@ func deflect(by: Node) -> bool:
 				Fx.spark(level, global_position, Color("ffd83a"), 1.0)
 				queue_free()
 				return true
+		"penguin":
+			if state != "lying":
+				return false
+			hp -= 1
+			Fx.particles(level, global_position + Vector3(0, 0.8, 0), Color("dff6ff"), 10, 5.0, 0.4, 0.1)
+			Sfx.play("hit", 0.2, -4.0)
+			if hp <= 0:
+				_free_penguin(by)
+			return true
+		"snowball":
+			hp -= 1
+			Fx.particles(level, global_position + Vector3(0, 1.2, 0), Color("eef6ff"), 14, 6.0, 0.5, 0.14)
+			Fx.spark(level, global_position + Vector3(-sign(vel.x) * 1.0, 1.1, 0), Color.WHITE, 1.3)
+			Sfx.play("hit", 0.2)
+			vel.x *= 0.6
+			if hp <= 0:
+				Fx.burst(level, global_position + Vector3(0, 1.0, 0), Color("eef6ff"), 2.2, 0.4)
+				Fx.particles(level, global_position + Vector3(0, 1.0, 0), Color("ffffff"), 30, 8.0, 0.7, 0.16)
+				Fx.text(level, global_position + Vector3(0, 2.6, 0), "РАЗБИЛ!", Color("9ee8ff"), 72, 0.7)
+				Sfx.play("boom", 0.1, -5.0)
+				if by and "score" in by:
+					by.score += 150
+				queue_free()
+			return true
 		"bubble":
 			return false
 	return false
+
+
+func _free_penguin(by: Node) -> void:
+	state = "free"
+	var ice := model.get_node("ice") as Node3D
+	ice.visible = false
+	(model.get_node("help") as Node3D).visible = false
+	Fx.burst(level, global_position + Vector3(0, 0.7, 0), Color("bfefff"), 1.4, 0.35)
+	Fx.particles(level, global_position + Vector3(0, 0.7, 0), Color("e8f8ff"), 24, 6.0, 0.6, 0.12)
+	Fx.text(level, global_position + Vector3(0, 2.0, 0), "СПАСИБО! +500", Color("ffe14a"), 72, 1.2)
+	Sfx.play("confirm", 0.0)
+	if by and "score" in by:
+		by.score += 500
+	if randf() < 0.5:
+		level.spawn_item("battery", global_position + Vector3(0.6, 0.3, 0.4))
+	if level.has_method("on_penguin_freed"):
+		level.on_penguin_freed()
+	vel = Vector3(randf_range(1.5, 3.0), 0, -2.5)
+	t = 0.0
+
+
+func _penguin(dt: float) -> void:
+	var bird := model.get_node("bird") as Node3D
+	if state == "lying":
+		bird.rotation.z = sin(t * 7.0) * 0.12
+		return
+	# спасённый пингвин радостно прыгает и уходит в снег
+	position += vel * dt
+	bird.position.y = absf(sin(t * 9.0)) * 0.35
+	bird.rotation.z = sin(t * 9.0) * 0.25
+	model.rotation.y = atan2(vel.x, vel.z)
+	if t > 2.2:
+		model.scale = model.scale.move_toward(Vector3.ZERO, dt * 3.0)
+		if model.scale.x <= 0.01:
+			queue_free()
+
+
+func _snowball(dt: float) -> void:
+	position += vel * dt
+	var roll := model.get_node("roll") as Node3D
+	roll.rotation.z -= vel.x * dt / 1.1
+	if int(t * 20.0) % 3 == 0:
+		Fx.particles(level, global_position + Vector3(-sign(vel.x) * 0.6, 0.2, 0), Color("eef6ff"), 2, 3.0, 0.5, 0.14, -6.0)
+	for h in level.heroes_in_radius(global_position, 1.3):
+		if not _hit.has(h) and h.global_position.y < 2.0:
+			_hit[h] = true
+			h.take_hit(self, 14.0 * float(Game.diff().enemy_dmg), Vector3(sign(vel.x) * 9.0, 9.0, 0), true)
+			level.shake(0.2)
+	# ком сбивает и обезьян — можно заманить их под лавину
+	for e in level.enemies:
+		if is_instance_valid(e) and not _hit.has(e) and not e.is_boss() and e.can_be_hit():
+			var d: Vector3 = e.global_position - global_position
+			if absf(d.x) < 1.3 and absf(d.z) < 1.1 and e.global_position.y < 2.0:
+				_hit[e] = true
+				e.take_hit(null, 45.0, Vector3(sign(vel.x) * 10.0, 9.0, 0), true)
+	if absf(global_position.x - float(level.cam_x)) > 16.0 and t > 1.0:
+		queue_free()
 
 
 func _break_crate() -> void:
@@ -197,6 +337,10 @@ func _physics_process(dt: float) -> void:
 			_boomerang(dt)
 		"energy":
 			_energy(dt)
+		"penguin":
+			_penguin(dt)
+		"snowball":
+			_snowball(dt)
 		"battery":
 			model.rotation.y += dt * 1.6
 			model.position.y = 0.12 + sin(t * 3.0) * 0.07

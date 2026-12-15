@@ -332,6 +332,44 @@ SONGS = {
             D5-2 D5 F5 r A5 G#5 A5   F6-3 E6 D6-4   G5 Bb5 D6 G6-2 F6 D6 Bb5   C#6-4 E6-2 A5-2
             D6 F6 D6 Bb5 F5-4   E6 G6 E6 C6 G5-4   A5 D6 F6 A6-2 G6 F6 E6   D6-6 r-2
             Bb5-2 G5-2 D6-2 Bb5-2   C#6-2 A5-2 E6-2 C#6-2   D6 F6 Bb6-2 A6 G6 F6 E6   C#6-4 E6-2 A6-2"""),
+    # Раунд 6: город Искроград — бодрая «уличная» тема.
+    "music_level6": dict(
+        bpm=128, drums="groove", bass="synco", arp="8th", lead="sq", passes=3,
+        form="iabbgdabbgbd",
+        chords="G Em C D G Em Am D C D Bm Em Am D G D",
+        melody="""
+            G5-2 B5 D6-2 B5 A5 G5   E5-3 G5 B5-4   C6-2 B5 A5 G5-2 E5-2   D5-4 F#5-2 A5-2
+            G5-2 B5 D6-2 G6 F#6 E6   D6-3 B5 G5-4   A5 C6 E6-2 D6 C6 A5-2   F#5-4 A5-2 D6-2
+            C6-2 E6-2 G6-3 E6   D6-2 B5-2 F#5-4   B5 D6 F#6-2 E6 D6 B5-2   E6-6 r-2
+            A5 B5 C6-2 E6-2 C6-2   D6-2 F#6-2 A6-4   G6 F#6 E6 D6 B5-2 G5-2   A5-4 F#5-2 D5-2"""),
+    # Босс раунда 6: кайдзю Громозавр.
+    "music_boss6": dict(
+        bpm=152, drums="heavy", bass="gallop", arp="pulse", lead="saw",
+        chords="Em Em C D Em Em Am B C D Em Em Am B C B",
+        melody="""
+            E5-2 E5 G5 r B5 A#5 B5   E6-3 D6 B5-4   C6-2 B5 G5 E5-2 G5 C6   D6-3 F#6 A6-4
+            E5-2 E5 G5 r B5 A#5 B5   G6-3 F#6 E6-4   A5 C6 E6 A6-2 G6 E6 C6   D#6-4 F#6-2 B5-2
+            E6 G6 E6 C6 G5-4   F#6 A6 F#6 D6 A5-4   B5 E6 G6 B6-2 A6 G6 F#6   E6-6 r-2
+            C6-2 A5-2 E6-2 C6-2   D#6-2 B5-2 F#6-2 D#6-2   E6 G6 C7-2 B6 A6 G6 F#6   D#6-4 F#6-2 B6-2"""),
+    # Раунд 7: подводный мир — медленная, таинственная, «плывущая».
+    "music_level7": dict(
+        bpm=112, drums="groove", bass="slow", arp="updown", lead="sq", passes=3,
+        form="iabbgdabbgbd",
+        chords="Dm Bb F C Dm Bb Gm A Bb C Am Dm Gm C A Dm",
+        melody="""
+            D5-3 F5 A5-2 G5 F5   D5-4 r-2 A4 D5   C5-3 F5 A5-2 C6-2   G5-6 E5-2
+            D5-3 F5 A5-2 D6-2   C6 Bb5 A5 F5 D5-4   Bb5-2 A5-2 G5-2 D5-2   C#5-6 r-2
+            r-2 Bb4 D5 F5-2 Bb5-2   A5-3 G5 F5-2 C5-2   E5-2 A5-2 C6-3 B5   A5-6 r-2
+            G5 A5 Bb5-2 D6-2 Bb5-2   G5-2 E5-2 C5-4   C#5-2 E5-2 A5-2 G5 E5   D5-8"""),
+    # Финальный босс игры: Древний Глубинный Царь.
+    "music_boss7": dict(
+        bpm=160, drums="heavy", bass="gallop", arp="pulse", lead="saw",
+        chords="Am Am F G Am Am Dm E F G Am Am Dm E F E",
+        melody="""
+            A4-2 A4 C5 r E5 D#5 E5   A5-3 G5 E5-4   F5-2 E5 C5 A4-2 C5 F5   G5-3 B5 D6-4
+            A4-2 A4 C5 r E5 D#5 E5   C6-3 B5 A5-4   D5 F5 A5 D6-2 C6 A5 F5   G#5-4 B5-2 E5-2
+            A5 C6 A5 F5 C5-4   B5 D6 B5 G5 D5-4   E5 A5 C6 E6-2 D6 C6 B5   A5-6 r-2
+            F5-2 D5-2 A5-2 F5-2   G#5-2 E5-2 B5-2 G#5-2   A5 C6 F6-2 E6 D6 C6 B5   G#5-4 B5-2 E6-2"""),
 }
 
 

@@ -344,3 +344,26 @@ static func explosion(parent: Node, pos: Vector3, radius: float = 2.5, ground: b
 		dust(parent, Vector3(pos.x, 0, pos.z), 10, 0.35)
 	else:
 		ring(parent, pos, Color("ff7a2a"), radius * 1.2, 0.45, true)
+
+
+## Робот рассыпается на детальки: шестерёнки и пластинки разлетаются и исчезают.
+static func debris(parent: Node, pos: Vector3, color: Color, n: int = 12, size: float = 1.0) -> void:
+	var m := Models.mat(color, 0.8, 0.3)
+	var m2 := Models.mat(Color("ffd23a"), 0.8, 0.3)
+	for i in n:
+		var bit: MeshInstance3D
+		if i % 3 == 0:
+			bit = Models.cyl(parent as Node3D, 0.12 * size, 0.06 * size, pos, m2, Vector3(PI / 2, 0, 0))
+		else:
+			bit = Models.box(parent as Node3D, Vector3(0.18, 0.1, 0.14) * size, pos, m)
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.4, 1.4), randf_range(-1, 1)).normalized()
+		var end := pos + dir * randf_range(1.2, 2.6) * size
+		end.y = maxf(0.05, end.y - 1.0)
+		var tw := bit.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(bit, "position", end, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(bit, "rotation", Vector3(randf() * 8, randf() * 8, randf() * 8), 0.6)
+		tw.chain().tween_interval(0.5)
+		tw.chain().tween_property(bit, "scale", Vector3.ZERO, 0.3)
+		tw.chain().tween_callback(bit.queue_free)

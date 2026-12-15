@@ -57,6 +57,17 @@ const PICK_TIME := 4.0
 var _engine_t := 0.0
 var _bot_t := 0.0
 var _fx_t := 0.0
+# Раунды 6 и 7: оружие, бонусы и направление прицела (куда смотрит или идёт тобот)
+var weapons: WeaponKit = null
+var aim := Vector3(1, 0, 0)
+var shield_t := 0.0
+var speed_t := 0.0
+var magnet_t := 0.0
+var _shield_fx: MeshInstance3D
+# Тобот Твинс: брат-напарник (его ведёт компьютер) и брат, за которым он идёт
+var twin: Hero = null
+var twin_leader: Hero = null
+var twin_away := 0.0      # напарник «на ремонте» после поражения, секунд
 
 
 func setup(id: String, dev: int, index: int) -> void:
@@ -140,8 +151,20 @@ func _just(a: String) -> bool:
 func _tick(dt: float) -> void:
 	if out or merged:
 		return
+	_bonus_tick(dt)
+	if twin_leader and twin_away > 0.0:
+		twin_away -= dt
+		if twin_away <= 0.0:
+			_twin_return()
+		return
 	if bot:
-		_bot_think(dt)
+		if twin_leader and not pilot:
+			_twin_think(dt)
+		else:
+			_bot_think(dt)
+	if twin_leader == null and twin and _just("swap"):
+		level.swap_twins(self)
+		return
 	car_cd = maxf(0.0, car_cd - dt)
 	if state != S.SUPER and state != S.DEAD:
 		add_super(float(Game.diff().super_regen) * dt)
@@ -178,7 +201,7 @@ func _tick(dt: float) -> void:
 					_start_attack(0)
 			elif _just("dash") and car_cd <= 0.0:
 				_to_car()
-			elif _just("super"):
+			elif _just(_super_btn()):
 				_try_super()
 		S.JUMP:
 			var mv := _mv()
@@ -194,7 +217,7 @@ func _tick(dt: float) -> void:
 			if air_attacked and not hit_done:
 				if _hit_front(1.6, 12.0, Vector3(facing * 9.0, 6.0, 0), true, 1.0) > 0:
 					hit_done = true
-			if _just("super") and not carrying:
+			if _just(_super_btn()) and not carrying:
 				_try_super()
 			if on_ground() and state_t > 0.05:
 				Sfx.play("land", 0.1, -8.0)
@@ -207,10 +230,42 @@ func _tick(dt: float) -> void:
 			_car_tick(dt)
 		S.SUPER:
 			_super_tick(dt)
+	if weapons and state in [S.IDLE, S.WALK, S.JUMP, S.ATTACK, S.CAR] and not carrying:
+		weapons.tick(dt)
 	if carrying and is_instance_valid(carrying):
 		carrying.global_position = global_position + Vector3(0, 2.4 * size, 0)
 	elif carrying:
 		carrying = null
+
+
+## В раундах с оружием суперудар только на Y (RB и RT заняты оружием).
+func _super_btn() -> String:
+	return "super_y" if weapons else "super"
+
+
+## Бонусы: щит, ускорение, магнит — тикают даже во время ремонта.
+func _bonus_tick(dt: float) -> void:
+	speed_t = maxf(0.0, speed_t - dt)
+	magnet_t = maxf(0.0, magnet_t - dt)
+	if shield_t > 0.0:
+		shield_t -= dt
+		if _shield_fx == null:
+			_shield_fx = MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 1.0
+			sm.height = 2.0
+			_shield_fx.mesh = sm
+			_shield_fx.material_override = Models.glow(Color(0.4, 0.85, 1.0, 0.22), 1.6)
+			_shield_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_shield_fx)
+		_shield_fx.visible = shield_t > 2.0 or int(shield_t * 8.0) % 2 == 0
+		_shield_fx.position = Vector3(0, 1.0 * size, 0)
+		_shield_fx.scale = Vector3.ONE * (1.05 + sin(anim_t * 6.0) * 0.04) * size
+	elif _shield_fx:
+		_shield_fx.queue_free()
+		_shield_fx = null
+	if speed_t > 0.0 and state in [S.WALK, S.CAR] and int(anim_t * 20.0) % 3 == 0:
+		Fx.afterimage(level, global_position, data.primary, 1.6 * size)
 
 
 func _ground_move(dt: float, speed: float) -> void:
@@ -226,8 +281,12 @@ func _ground_move(dt: float, speed: float) -> void:
 		if vel.length() > 2.5 and int(anim_t * 10.0) % 3 == 0 and int((anim_t - dt) * 10.0) % 3 != 0:
 			Fx.dust(level, global_position, 2, 0.1)
 	else:
-		vel.x = mv.x * speed
-		vel.z = mv.y * speed * 0.75
+		var zk := 1.0 if level and level.get("free_z") else 0.75
+		var boost := 1.5 if speed_t > 0.0 else 1.0
+		vel.x = mv.x * speed * boost
+		vel.z = mv.y * speed * zk * boost
+	if mv.length() > 0.3:
+		aim = Vector3(mv.x, 0, mv.y).normalized() if level and level.get("free_z") else Vector3(signf(mv.x) if absf(mv.x) > 0.15 else facing, 0, 0)
 	if absf(mv.x) > 0.15:
 		facing = 1 if mv.x > 0 else -1
 	var want: int = S.WALK if mv.length() > 0.15 else S.IDLE
@@ -275,7 +334,8 @@ func _hit_front(reach: float, dmg: float, knock: Vector3, launch: bool, stun: fl
 			continue
 		var d: Vector3 = e.global_position - global_position
 		var r: float = reach + 0.35 * (e.size - 1.0)
-		if d.x * facing > -0.3 and d.x * facing < r and absf(d.z) < 0.8 * maxf(1.0, e.size * 0.7) and absf(d.y - 0.0) < 1.9 * e.size + 0.4:
+		var zr := 1.1 if level.get("free_z") else 0.8
+		if d.x * facing > -0.3 and d.x * facing < r and absf(d.z) < zr * maxf(1.0, e.size * 0.7) and absf(d.y - 0.0) < 1.9 * e.size + 0.4:
 			if e.take_hit(self, dmg * power(), knock, launch, stun):
 				n += 1
 				_on_landed_hit(e, dmg)
@@ -393,7 +453,8 @@ func _car_tick(dt: float) -> void:
 	var target := atan2(dir.x, dir.z)
 	car_yaw = rotate_toward(car_yaw, target, 6.5 * dt)
 	var heading := Vector3(sin(car_yaw), 0, cos(car_yaw))
-	var speed := move_toward(Vector2(vel.x, vel.z).length(), CAR_SPEED, 22.0 * dt)
+	var top: float = CAR_SPEED * (1.35 if speed_t > 0.0 else 1.0) * float(level.get("car_speed_k") if level.get("car_speed_k") != null else 1.0)
+	var speed := move_toward(Vector2(vel.x, vel.z).length(), top, 22.0 * dt)
 	var flat := Vector3(vel.x, 0, vel.z)
 	var grip := 3.2 if state_t > 0.15 else 20.0
 	flat = flat.lerp(heading * speed, 1.0 - exp(-grip * dt))
@@ -414,7 +475,9 @@ func _car_tick(dt: float) -> void:
 			_skid_mark(heading)
 	else:
 		_skid_last.clear()
-	position.z = clampf(position.z, -Stage.PLAY_Z + 0.4, Stage.PLAY_Z - 0.7)
+	if not level.get("free_z"):
+		position.z = clampf(position.z, -Stage.PLAY_Z + 0.4, Stage.PLAY_Z - 0.7)
+	aim = heading
 	_squeal_t -= dt
 	if slip > 0.3 and _squeal_t <= 0.0:
 		_squeal_t = 0.38
@@ -442,7 +505,7 @@ func _car_tick(dt: float) -> void:
 				_on_landed_hit(e, 12.0)
 				Sfx.play("boom", 0.1, -4.0)
 				level.shake(0.15)
-	if _just("dash") or _just("attack") or state_t > CAR_TIME:
+	if _just("dash") or _just("attack") or (state_t > CAR_TIME and not level.get("free_z")):
 		_to_robot()
 
 
@@ -598,6 +661,10 @@ func pose_progress() -> float:
 func _try_super() -> void:
 	if super_meter < SUPER_COST:
 		Fx.text(level, global_position + Vector3(0, 2.6, 0), "ЕЩЁ НЕ ГОТОВ", Color("9aa6bd"), 48, 0.5)
+		return
+	if twin and is_instance_valid(twin) and twin.twin_away <= 0.0 and level.has_method("twins_merge") and level.giant == null:
+		super_meter = 0.0
+		level.twins_merge(self)
 		return
 	super_meter = 0.0
 	super_hits.clear()
@@ -1292,7 +1359,13 @@ func _ride_tick(dt: float) -> void:
 func take_hit(attacker: Node, dmg: float, knock: Vector3, launch: bool, stun: float = 0.3) -> bool:
 	if pilot:
 		return pilot.hit(dmg)
-	if state == S.SUPER or out or merged or respawn_t >= 0.0:
+	if state == S.SUPER or out or merged or respawn_t >= 0.0 or twin_away > 0.0:
+		return false
+	if shield_t > 0.0 and dmg > 0.0:
+		if invuln <= 0.0:
+			invuln = 0.35
+			Fx.ring(level, chest(), Color("6ad8ff"), 1.4, 0.25, true)
+			Sfx.play("hit", 0.2, -8.0)
 		return false
 	if state == S.CAR:
 		_to_robot()
@@ -1311,6 +1384,12 @@ func take_hit(attacker: Node, dmg: float, knock: Vector3, launch: bool, stun: fl
 
 
 func on_died() -> void:
+	if twin_leader:
+		# брат-напарник не тратит жизни: уходит на ремонт и через 6 секунд возвращается
+		twin_away = 6.0
+		visible = false
+		Fx.text(level, global_position + Vector3(0, 2.4, 0), "НА РЕМОНТ!", Color("9fe0ff"), 56, 1.0)
+		return
 	lives -= 1
 	Sfx.play("ko", 0.0)
 	if lives > 0:
@@ -1352,6 +1431,10 @@ func _pick_tick(dt: float) -> void:
 
 
 func change_hero(id: String) -> void:
+	if id == "TW":
+		if hero_id in ["TB", "TR"]:
+			return
+		id = "TB"
 	if id == hero_id:
 		return
 	if level and level.get("smoke"):
@@ -1374,7 +1457,9 @@ func change_hero(id: String) -> void:
 		(get_node("ring") as Node3D).visible = false
 		pilot.rebuild()
 	if player_index < Game.players.size():
-		Game.players[player_index]["hero"] = id
+		Game.players[player_index]["hero"] = "TW" if id in ["TB", "TR"] else id
+	if level and level.has_method("twin_changed"):
+		level.twin_changed(self)
 
 
 func _respawn() -> void:
@@ -1387,7 +1472,7 @@ func _respawn() -> void:
 		pilot.on_respawn()
 		return
 	if level:
-		global_position = Vector3(level.cam_x - 3.0 + player_index * 2.0, 7.0, 0.0)
+		global_position = level.respawn_pos(self) if level.has_method("respawn_pos") else Vector3(level.cam_x - 3.0 + player_index * 2.0, 7.0, 0.0)
 	vel = Vector3.ZERO
 	invuln = 2.5
 	set_state(S.JUMP)
@@ -1413,13 +1498,33 @@ func _bot_think(dt: float) -> void:
 	for a in ["attack", "jump", "dash", "super", "combine"]:
 		v[a] = false
 	_bot_t -= dt
-	var e: Fighter = level.nearest_enemy(self, 40.0)
+	# в городе и под водой у бота есть цель задания: туда он идёт, если рядом нет врагов
+	var goal: Vector3 = level.bot_goal(self) if level.has_method("bot_goal") else Vector3.INF
+	# уровень может попросить стрелять в цель задания (например, водой в огонь)
+	var shoot_at: Vector3 = level.bot_target(self) if level.has_method("bot_target") else Vector3.INF
+	if shoot_at != Vector3.INF and weapons:
+		var d0 := shoot_at - global_position
+		d0.y = 0.0
+		aim = d0.normalized()
+		facing = 1 if d0.x > 0.0 else -1
+		v["fire"] = true
+		v["move"] = Vector2(d0.x, d0.z).normalized() * 0.4 if d0.length() > 4.0 else Vector2.ZERO
+		return
+	var e: Fighter = level.nearest_enemy(self, 40.0 if goal == Vector3.INF else 11.0)
 	if e == null:
+		if goal != Vector3.INF:
+			var g := goal - global_position
+			v["move"] = Vector2(g.x, g.z).normalized() if Vector2(g.x, g.z).length() > 0.8 else Vector2.ZERO
+			if weapons:
+				v["fire"] = false
+			return
 		v["move"] = Vector2(1, 0)
 		if riding and randf() < 0.05:
 			v["jump"] = true
 		return
 	var d := e.global_position - global_position
+	if weapons:
+		v["fire"] = weapons.has_any() and d.length() < 10.0 and randf() < 0.5
 	var want := Vector2(d.x - sign(d.x) * 1.1, d.z * 2.0)
 	v["move"] = want.normalized() if want.length() > 0.3 else Vector2(sign(d.x) * 0.2, 0)
 	if absf(d.x) < 1.7 and absf(d.z) < 0.6 and _bot_t <= 0.0:
@@ -1433,3 +1538,81 @@ func _bot_think(dt: float) -> void:
 		v["dash"] = true
 	if randf() < 0.002 or (level.combine_meter >= 100.0 and not level._combine_req.is_empty() and randf() < 0.3):
 		v["combine"] = true
+
+
+# ------------------------------------------------------------------ ТОБОТ ТВИНС
+
+## Брат-напарник вернулся с ремонта: появляется рядом с братом.
+func _twin_return() -> void:
+	twin_away = 0.0
+	hp = max_hp
+	visible = true
+	invuln = 2.0
+	if twin_leader and is_instance_valid(twin_leader):
+		global_position = twin_leader.global_position + Vector3(-1.4 * twin_leader.facing, 0, 0.6)
+	Fx.burst(level, chest(), data.primary, 1.4, 0.3)
+	set_state(S.IDLE)
+
+
+## Ум брата-напарника: держится рядом и помогает бить ближайших врагов.
+func _twin_think(dt: float) -> void:
+	var v: Dictionary = Pads.virtual[device]
+	for a in ["attack", "jump", "dash", "super", "combine", "fire", "weapon", "swap"]:
+		v[a] = false
+	var L := twin_leader
+	if L == null or not is_instance_valid(L):
+		return
+	_bot_t -= dt
+	# брат поехал — и я превращаюсь; брат встал — и я встаю
+	var lead_car: bool = L.state == S.CAR
+	if lead_car != (state == S.CAR) and car_cd <= 0.0 and state in [S.IDLE, S.WALK, S.CAR] and randf() < dt * 6.0:
+		v["dash"] = true
+	if state == S.CAR:
+		var to: Vector3 = L.global_position - global_position
+		v["move"] = Vector2(to.x, to.z).normalized() if to.length() > 2.0 else Vector2(L.vel.x, L.vel.z).normalized()
+		return
+	var e: Fighter = null
+	var bd := 7.5
+	for o in level.enemies:
+		if not is_instance_valid(o) or o.is_dead():
+			continue
+		var dl: float = (o.global_position - L.global_position).length()
+		var ds: float = (o.global_position - global_position).length()
+		if dl < 9.0 and ds < bd:
+			bd = ds
+			e = o
+	if e:
+		var d := e.global_position - global_position
+		var want := Vector2(d.x - sign(d.x) * 1.1, d.z * 2.0)
+		v["move"] = want.normalized() if want.length() > 0.3 else Vector2(sign(d.x) * 0.2, 0)
+		if absf(d.x) < 1.7 and absf(d.z) < 0.7 and _bot_t <= 0.0:
+			v["attack"] = true
+			_bot_t = 0.16
+		elif weapons and weapons.has_any() and d.length() < 9.0 and _bot_t <= 0.0 and randf() < dt * 2.0:
+			aim = Vector3(d.x, 0, d.z).normalized()
+			v["fire"] = true
+			_bot_t = 0.3
+		return
+	# врагов нет — идём следом, чуть позади и сбоку
+	var spot: Vector3 = L.global_position + Vector3(-1.6 * L.facing, 0, 0.9)
+	var dd := spot - global_position
+	v["move"] = Vector2(dd.x, dd.z).normalized() if Vector2(dd.x, dd.z).length() > 0.8 else Vector2.ZERO
+	if Vector2(dd.x, dd.z).length() > 14.0:
+		global_position = spot
+
+
+## Братья меняются оружием: игрок сохраняет своё оружие, когда переключается на другого брата.
+func weapons_swap(other: Hero) -> void:
+	var a := weapons
+	var b := other.weapons
+	if a == null or b == null:
+		return
+	var ammo_a := a.ammo.duplicate()
+	var order_a := a.order.duplicate()
+	var cur_a := a.cur
+	a.ammo = b.ammo.duplicate()
+	a.order = b.order.duplicate()
+	a.cur = b.cur
+	b.ammo = ammo_a
+	b.order = order_a
+	b.cur = cur_a

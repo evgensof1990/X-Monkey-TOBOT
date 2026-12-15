@@ -11,6 +11,8 @@ const SCREENS := {
 
 const SpaceLevelScript := preload("res://scripts/game/space_level.gd")
 const IceLevelScript := preload("res://scripts/game/ice_level.gd")
+const CityLevelScript := preload("res://scripts/game/city_level.gd")
+const SeaLevelScript := preload("res://scripts/game/sea_level.gd")
 
 var current: Node = null
 
@@ -34,6 +36,8 @@ func _ready() -> void:
 			a = "E"
 		if args.has("--new-hero"):
 			a = "S"
+		if args.has("--twins"):
+			a = "TW"
 		Game.players = [{"device": 100, "hero": a, "bot": true}, {"device": 101, "hero": b, "bot": true}]
 		if args.has("--three"):
 			Pads.virtual[102] = {}
@@ -43,11 +47,28 @@ func _ready() -> void:
 			lv = 4
 		if args.has("--level5"):
 			lv = 5
+		if args.has("--level6"):
+			lv = 6
+		if args.has("--level7"):
+			lv = 7
 		var wv := 0
 		for a2 in args:
 			if String(a2).begins_with("--wave="):
 				wv = int(String(a2).substr(7))
 		show_screen("level", {"smoke": true, "boss": args.has("--boss"), "level": lv, "wave": wv})
+		# --giant: через 3 секунды тоботы сами соединяются в большого тобота (проверка интеграции)
+		if args.has("--giant"):
+			get_tree().create_timer(3.0).timeout.connect(func():
+				if current and current.has_method("_combine") and current.giant == null:
+					current._combine(current.heroes.filter(func(h): return h.is_active())))
+		# Для проверки картинки: --shot=10,20 — сохранить кадры на 10-й и 20-й секунде в /tmp/shot_<сек>.png
+		for a3 in args:
+			if String(a3).begins_with("--shot="):
+				for sec in String(a3).substr(7).split(","):
+					var t := float(sec)
+					get_tree().create_timer(t, true, false, true).timeout.connect(func():
+						get_viewport().get_texture().get_image().save_png("/tmp/shot_%d.png" % int(t))
+						print("SHOT ", t))
 	elif args.has("--options"):
 		show_screen("options")
 	elif args.has("--select"):
@@ -67,6 +88,10 @@ func show_screen(screen: String, data: Dictionary = {}) -> void:
 		s = SpaceLevelScript.new()
 	elif screen == "level" and int(data.get("level", 1)) == 5:
 		s = IceLevelScript.new()
+	elif screen == "level" and int(data.get("level", 1)) == 6:
+		s = CityLevelScript.new()
+	elif screen == "level" and int(data.get("level", 1)) == 7:
+		s = SeaLevelScript.new()
 	else:
 		s = SCREENS[screen].new()
 	if s.has_method("setup"):

@@ -50,8 +50,13 @@ func _ready() -> void:
 	root.add_child(go_label)
 
 	boss_box = Control.new()
-	boss_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	boss_box.position = Vector2(-360, -80)
+	if level.get("boss_top"):
+		# раунды 6–7: большая полоска здоровья босса сверху экрана
+		boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		boss_box.position = Vector2(-360, 176 if level.heroes.size() < 3 else 214)
+	else:
+		boss_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		boss_box.position = Vector2(-360, -80)
 	boss_box.visible = false
 	root.add_child(boss_box)
 	var bl := UiKit.label("КОРОЛЬ МАРТЫШЕК", 26, Color("ff9ad0"))
@@ -288,6 +293,13 @@ func show_go() -> void:
 
 func hide_go() -> void:
 	_go = false
+
+
+## Тобот Твинс: игрок переключился на другого брата — панель теперь показывает его.
+func rebind_hero(old: Node, new: Node) -> void:
+	for p in panels:
+		if p.hero == old:
+			p.hero = new
 
 
 func show_boss(b: Node, bname: String = "") -> void:

@@ -124,6 +124,15 @@ var scroll := 0.0           # скорость полёта (камера еде
 var geyser_t := 5.0          # таймер лавовых гейзеров (уровень 3)
 var highway: Array = []     # куски дороги, которые переставляются вперёд (дорога бесконечная)
 
+# Раунды 6 и 7: свободное движение по всей карте, оружие, подводный мир
+var free_z := false          # город: ходить можно во все стороны, без «полосы» платформы
+var weapons_on := false      # у тоботов есть оружие (RT — выстрел, RB — смена)
+var underwater := false
+var car_speed_k := 1.0
+var partners: Array = []     # братья-напарники Тобот Твинс (их ведёт компьютер)
+var loot: Array = []          # предметы для подбора (Pickup)
+var boss_top := false       # полоска здоровья босса сверху экрана (раунды 6–7)
+
 
 func setup(d: Dictionary) -> void:
 	smoke = bool(d.get("smoke", false))
@@ -166,16 +175,7 @@ func _ready() -> void:
 	_update_camera(1.0)
 
 	for i in Game.players.size():
-		var p: Dictionary = Game.players[i]
-		var h: Hero = HeroScript.new()
-		h.setup(String(p.hero), int(p.device), i)
-		h.bot = bool(p.get("bot", false))
-		h.level = self
-		h.process_mode = Node.PROCESS_MODE_PAUSABLE
-		h.position = Vector3(-4.0 + i * 1.6, 0, -0.8 + i * 1.6)
-		h.score = int(p.get("score", 0))
-		add_child(h)
-		heroes.append(h)
+		make_hero(i, Vector3(-4.0 + i * 1.6, 0, -0.8 + i * 1.6))
 
 	hud = HudScript.new()
 	hud.level = self
@@ -317,6 +317,117 @@ func _warmup() -> void:
 	tw.tween_property(bg, "color:a", 0.0, 0.25)
 	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(cover.queue_free)
+
+
+## Создать героя игрока i (и брата-напарника, если выбран Тобот Твинс).
+func make_hero(i: int, at: Vector3) -> Hero:
+	var p: Dictionary = Game.players[i]
+	var id := String(p.hero)
+	var h: Hero = HeroScript.new()
+	h.setup("TB" if id == "TW" else id, int(p.device), i)
+	h.bot = bool(p.get("bot", false))
+	h.level = self
+	h.process_mode = Node.PROCESS_MODE_PAUSABLE
+	h.position = at
+	h.score = int(p.get("score", 0))
+	add_child(h)
+	heroes.append(h)
+	if weapons_on:
+		_give_kit(h)
+	if id == "TW":
+		_spawn_twin(h)
+	return h
+
+
+func _give_kit(h: Hero) -> void:
+	if h.weapons:
+		return
+	var k := WeaponKit.new()
+	k.setup(h, self)
+	h.add_child(k)
+	h.weapons = k
+
+
+## Брат-напарник Тобота Твинс: другого цвета, его ведёт компьютер.
+func _spawn_twin(lead: Hero) -> Hero:
+	var dev := 300 + lead.player_index
+	Pads.virtual[dev] = {}
+	var t: Hero = HeroScript.new()
+	t.setup("TR" if lead.hero_id == "TB" else "TB", dev, lead.player_index)
+	t.bot = true
+	t.twin_leader = lead
+	t.level = self
+	t.process_mode = Node.PROCESS_MODE_PAUSABLE
+	t.position = lead.position + Vector3(-1.4, 0, 0.8)
+	t.lives = 99
+	add_child(t)
+	lead.twin = t
+	partners.append(t)
+	if weapons_on:
+		_give_kit(t)
+	(t.get_node("ring") as Node3D).scale = Vector3(0.7, 0.14, 0.7)
+	return t
+
+
+## Игрок сменил героя во время возвращения в бой: добавить или убрать брата.
+func twin_changed(h: Hero) -> void:
+	if h.twin_leader:
+		return
+	var is_twin := h.hero_id in ["TB", "TR"]
+	if is_twin and h.twin == null:
+		_spawn_twin(h)
+	elif not is_twin and h.twin:
+		partners.erase(h.twin)
+		h.twin.queue_free()
+		h.twin = null
+
+
+## Переключиться на другого брата: управление переходит к нему, а этим ведёт компьютер.
+func swap_twins(h: Hero) -> void:
+	var t: Hero = h.twin
+	if t == null or not is_instance_valid(t) or t.twin_away > 0.0 or t.state == Fighter.S.SUPER or h.state == Fighter.S.SUPER:
+		return
+	var i := heroes.find(h)
+	if i < 0:
+		return
+	var dev_h := h.device
+	var bot_h := h.bot
+	var dev_t := t.device
+	h.device = dev_t
+	h.bot = true
+	t.device = dev_h
+	t.bot = bot_h
+	t.twin_leader = null
+	t.twin = h
+	h.twin_leader = t
+	h.twin = null
+	t.lives = h.lives
+	h.lives = 99
+	t.score += h.score
+	h.score = 0
+	t.super_meter = h.super_meter
+	t.weapons_swap(h)
+	heroes[i] = t
+	partners.erase(t)
+	partners.append(h)
+	var hr := h.get_node_or_null("ring") as Node3D
+	var tr := t.get_node_or_null("ring") as Node3D
+	if hr and tr:
+		var m := (hr as MeshInstance3D).material_override
+		(hr as MeshInstance3D).material_override = (tr as MeshInstance3D).material_override
+		(tr as MeshInstance3D).material_override = m
+		hr.scale = Vector3(0.7, 0.14, 0.7)
+		tr.scale = Vector3(1, 0.2, 1)
+	if hud and hud.has_method("rebind_hero"):
+		hud.rebind_hero(h, t)
+	Fx.ring(self, t.global_position, t.data.primary, 1.8, 0.3)
+	Fx.text(self, t.global_position + Vector3(0, 2.6, 0), String(t.data.name).to_upper(), t.data.primary.lightened(0.3), 52, 0.8)
+	Sfx.play("select", 0.0)
+
+
+## Точка, где герой появляется после потери жизни.
+func respawn_pos(h: Hero) -> Vector3:
+	return Vector3(cam_x - 3.0 + h.player_index * 2.0, 7.0, 0.0)
 
 
 func _build_end_gate(x0: float) -> void:
@@ -860,7 +971,7 @@ func _combine_tick() -> void:
 
 ## Двое: первый ходит и прыгает, второй бьёт и делает Мега-удар.
 ## Трое: первый ходит, второй бьёт, третий прыгает и делает Мега-удар.
-func _combine(team: Array) -> void:
+func _combine(team: Array, twins: bool = false) -> void:
 	_combine_req.clear()
 	combine_meter = 0.0
 	var mid := Vector3.ZERO
@@ -880,6 +991,7 @@ func _combine(team: Array) -> void:
 		h.set_state(Fighter.S.IDLE)
 	giant = GiantScript.new()
 	giant.setup(team)
+	giant.twins = twins
 	giant.level = self
 	giant.process_mode = Node.PROCESS_MODE_PAUSABLE
 	giant.position = mid
@@ -893,7 +1005,27 @@ func _combine(team: Array) -> void:
 	shake(0.5)
 	if smoke:
 		print("SMOKE_COMBINE ", team.size())
+	if twins:
+		return
 	super_flash_text("СОЕДИНЕНИЕ! БОЛЬШОЙ ТОБОТ!" if team.size() == 2 else "ТРОЙНОЕ СОЕДИНЕНИЕ! МЕГА-ТОБОТ!", Color("ffe14a"))
+
+
+## Тобот Твинс: братья соединяются в один большой робот (суперудар Y).
+## Управляет игрок; гигант держится 12 секунд, его суперудар бьёт по кругу.
+func twins_merge(h: Hero) -> void:
+	var t: Hero = h.twin
+	if t == null or not is_instance_valid(t) or giant:
+		return
+	if t.global_position.distance_to(h.global_position) > 6.0:
+		t.global_position = h.global_position + Vector3(-1.2 * h.facing, 0, 0.4)
+	_combine([h, t], true)
+	giant.puncher = h
+	giant.jumper = h
+	giant.time_left = 12.0
+	giant.mega = 100.0
+	super_flash_text("СОЕДИНЕНИЕ БРАТЬЕВ! ТОБОТ ТВИНС!", Color("ff5af0"))
+	if smoke:
+		print("SMOKE_TWINS_MERGE")
 
 
 func split_giant() -> void:
@@ -1016,6 +1148,9 @@ func _targets() -> Array:
 	var t: Array = []
 	for h in heroes:
 		if h.is_active():
+			t.append(h)
+	for h in partners:
+		if is_instance_valid(h) and h.is_active() and h.twin_away <= 0.0:
 			t.append(h)
 	if giant:
 		t.append(giant)
@@ -1143,6 +1278,13 @@ func on_hero_out(_h: Hero) -> void:
 		phase = "over"
 		over_t = 0.0
 		hud.show_continue(continues_left)
+
+
+func _exit_tree() -> void:
+	# виртуальные «джойстики» братьев-напарников больше не нужны
+	for d in Pads.virtual.keys():
+		if int(d) >= 300:
+			Pads.virtual.erase(d)
 
 
 func _over_phase(dt: float) -> void:

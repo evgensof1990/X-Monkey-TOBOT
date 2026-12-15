@@ -396,7 +396,8 @@ func _bomb(dt: float) -> void:
 				vel = Vector3.ZERO
 				state = "armed" if fuse > 0.0 else "lying"
 				model.rotation.z = 0
-	position.z = clampf(position.z, -Stage.PLAY_Z, Stage.PLAY_Z)
+	if not level.get("free_z"):
+		position.z = clampf(position.z, -Stage.PLAY_Z, Stage.PLAY_Z)
 
 
 func _bubble(dt: float) -> void:

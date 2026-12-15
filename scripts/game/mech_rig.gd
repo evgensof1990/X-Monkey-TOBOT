@@ -25,6 +25,15 @@ const SCENES := {
 	"b_tank": "res://assets/models/robots/b_tank.glb",
 	"r_train": "res://assets/models/robots/r_train.glb",
 	"cowgirl": "res://assets/models/robots/cowgirl.glb",
+	# Тобот Твинс: пока своих моделей нет, братья — готовые роботы в новых цветах
+	# (когда появятся twin_blue.glb / twin_red.glb, достаточно поменять пути здесь)
+	"twin_blue": "res://assets/models/robots/x_armor.glb",
+	"twin_red": "res://assets/models/robots/t_heavy.glb",
+	# Большой тобот (интеграция). Пока своей модели нет — детальный робот X-12 в цветах команды.
+	# Когда появится assets/models/giant/giant_mech.glb (со скелетом и клипами Mixamo:
+	# idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer) — он подхватится сам.
+	"giant": "res://assets/models/giant/giant_mech.glb",
+	"twins_combo": "res://assets/models/giant/twins_combo.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
 	"m_chimp": "res://assets/models/monkeys/chimp.glb",
 	"m_simio": "res://assets/models/monkeys/simio.glb",
@@ -97,8 +106,8 @@ func _setup(d: Dictionary) -> void:
 	inst.scale = Vector3.ONE * MODEL_SCALE * float(d.get("scale", 1.0))
 	ap = inst.find_child("AnimationPlayer", true, false)
 	sk = inst.find_child("Skeleton3D", true, false)
-	if not _fixed.has(key):
-		_fixed[key] = true
+	if not _fixed.has(SCENES[key]):
+		_fixed[SCENES[key]] = true
 		_fix_clips()
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_recolor(inst, d)

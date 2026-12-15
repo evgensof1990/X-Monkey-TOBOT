@@ -8,6 +8,9 @@ extends Node
 ##                 L — машина, I — суперудар, O — соединение, Enter/Esc — пауза.
 ## Клавиатура 2:   Стрелки, Num1/, — удар, Num2/. — прыжок,
 ##                 Num3// — машина, Num5/; — суперудар, Num6/' — соединение, NumEnter — пауза.
+##
+## Раунды 6 и 7 (оружие): RT / U / Num4 — выстрел, RB / Q / Num7 — сменить оружие
+## (суперудар там только на Y / I / Num5). Тобот Твинс: Back (View) / P / Num9 — сменить брата.
 
 const KB1 := -1
 const KB2 := -2
@@ -107,14 +110,19 @@ func _read(dev: int) -> Dictionary:
 	s["up"] = mv.y < -0.5
 	s["down"] = mv.y > 0.5
 	if virtual.has(dev):
-		for a in ["attack", "jump", "dash", "super", "combine", "start", "back"]:
+		for a in ["attack", "jump", "dash", "super", "combine", "start", "back", "fire", "weapon", "swap"]:
 			s[a] = bool(virtual[dev].get(a, false))
+		s["super_y"] = s["super"]
 	elif dev == KB1:
 		s["attack"] = _k(KEY_J) or _k(KEY_F)
 		s["jump"] = _k(KEY_K) or _k(KEY_SPACE)
 		s["dash"] = _k(KEY_L) or _k(KEY_G)
 		s["super"] = _k(KEY_I) or _k(KEY_H)
+		s["super_y"] = s["super"]
 		s["combine"] = _k(KEY_O)
+		s["fire"] = _k(KEY_U)
+		s["weapon"] = _k(KEY_Q)
+		s["swap"] = _k(KEY_P)
 		s["start"] = _k(KEY_ENTER) or _k(KEY_ESCAPE)
 		s["back"] = _k(KEY_ESCAPE) or _k(KEY_BACKSPACE)
 	elif dev == KB2:
@@ -122,7 +130,11 @@ func _read(dev: int) -> Dictionary:
 		s["jump"] = _k(KEY_KP_2) or _k(KEY_PERIOD)
 		s["dash"] = _k(KEY_KP_3) or _k(KEY_SLASH)
 		s["super"] = _k(KEY_KP_5) or _k(KEY_SEMICOLON)
+		s["super_y"] = s["super"]
 		s["combine"] = _k(KEY_KP_6) or _k(KEY_APOSTROPHE)
+		s["fire"] = _k(KEY_KP_4) or _k(KEY_BRACKETRIGHT)
+		s["weapon"] = _k(KEY_KP_7) or _k(KEY_BRACKETLEFT)
+		s["swap"] = _k(KEY_KP_9) or _k(KEY_BACKSLASH)
 		s["start"] = _k(KEY_KP_ENTER)
 		s["back"] = _k(KEY_KP_0)
 	else:
@@ -132,6 +144,10 @@ func _read(dev: int) -> Dictionary:
 		s["combine"] = _j(dev, JOY_BUTTON_LEFT_SHOULDER) or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT) > 0.6
 		s["super"] = _j(dev, JOY_BUTTON_Y) or _j(dev, JOY_BUTTON_RIGHT_SHOULDER) \
 			or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.6
+		s["super_y"] = _j(dev, JOY_BUTTON_Y)
+		s["fire"] = Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.6
+		s["weapon"] = _j(dev, JOY_BUTTON_RIGHT_SHOULDER)
+		s["swap"] = _j(dev, JOY_BUTTON_BACK)
 		s["start"] = _j(dev, JOY_BUTTON_START)
 		s["back"] = _j(dev, JOY_BUTTON_B) or _j(dev, JOY_BUTTON_BACK)
 	# «Подтвердить» в меню: A на джойстике, Enter/удар/прыжок на клавиатуре.

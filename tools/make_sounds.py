@@ -103,7 +103,29 @@ def make_skid():
     save("skid", out)
 
 
+def make_weapons():
+    """Оружие, бонусы и звуки раундов 6–7 (город и подводный мир)."""
+    save("blaster", mix(tone(1400, 500, 0.11, "sq", 0.22, 1.2), noise(0.06, 0.2, 3, 0.4)))
+    save("rocket", mix(noise(0.45, 0.45, 1.2, 0.8), tone(180, 420, 0.4, "saw", 0.18, 0.8)))
+    save("laser", tone(2400, 900, 0.2, "sin", 0.35, 0.8) + tone(900, 1800, 0.08, "sin", 0.2))
+    save("plasma", mix(tone(140, 520, 0.35, "saw", 0.3, 0.7, noise=0.1), tone(70, 260, 0.35, "sin", 0.4, 0.9)))
+    save("freeze", mix(tone(3000, 2200, 0.35, "sin", 0.15, 0.6), tone(3600, 2600, 0.35, "tri", 0.1, 0.8), noise(0.35, 0.12, 1.5, 0.2)))
+    save("bubble", tone(300, 900, 0.07, "sin", 0.4, 0.6) + tone(500, 1200, 0.06, "sin", 0.35, 0.6) + tone(400, 1000, 0.08, "sin", 0.3, 0.8))
+    save("sonic", mix(tone(90, 40, 0.5, "sin", 0.6, 1.0), tone(400, 120, 0.4, "tri", 0.2, 1.2)))
+    save("zap", mix(noise(0.25, 0.5, 1.5, 0.1), tone(1800, 600, 0.25, "sq", 0.15, 1.0, noise=0.5)))
+    save("powerup", tone(400, 400, 0.06, "sq", 0.2) + tone(600, 600, 0.06, "sq", 0.2) + tone(800, 800, 0.06, "sq", 0.2) + tone(1200, 1200, 0.14, "tri", 0.28, 1.0))
+    save("coin", tone(1320, 1320, 0.05, "sq", 0.18) + tone(1760, 1760, 0.14, "sq", 0.18, 1.6))
+    save("horn", mix(tone(440, 440, 0.3, "saw", 0.18, 0.3), tone(554, 554, 0.3, "saw", 0.14, 0.3)))
+    save("splash", mix(noise(0.5, 0.6, 1.5, 0.55), tone(600, 200, 0.2, "sin", 0.2)))
+    save("sonar", tone(1500, 1500, 0.6, "sin", 0.35, 2.5))
+    save("alarm", tone(700, 1000, 0.25, "sq", 0.18, 0.2) + tone(1000, 700, 0.25, "sq", 0.18, 0.2) + tone(700, 1000, 0.25, "sq", 0.18, 0.4))
+    save("assemble", tone(120, 240, 0.25, "saw", 0.3, 0.3, noise=0.2) + mix(noise(0.15, 0.6, 2, 0.6), tone(80, 40, 0.15, "sin", 0.7))
+         + tone(240, 480, 0.25, "saw", 0.3, 0.3, noise=0.2) + mix(noise(0.15, 0.6, 2, 0.6), tone(80, 40, 0.15, "sin", 0.7))
+         + tone(300, 1800, 0.5, "sq", 0.25, 0.4) + tone(1800, 1800, 0.3, "tri", 0.3, 2))
+
+
 if __name__ == "__main__":
     make_sfx()
     make_skid()
+    make_weapons()
     print("готово:", sorted(os.listdir(OUT)))

@@ -14,6 +14,7 @@ const STATS := {
 	"drone": {"hp": 30.0, "size": 0.8, "points": 200},
 	"turret": {"hp": 85.0, "size": 1.0, "points": 300},
 	"generator": {"hp": 220.0, "size": 1.6, "points": 1500},
+	"rover": {"hp": 95.0, "size": 1.0, "points": 500},
 }
 
 var map: CityMap
@@ -26,6 +27,8 @@ var crew := 2
 var _smoke_t := 0.0
 var _route_t := 0.0
 var _beam: MeshInstance3D
+var rover := {}            # детали ровера (колёса, мачта с камерой...)
+var _rover_root: Node3D
 
 
 func setup(k: String) -> void:
@@ -50,6 +53,11 @@ func is_boss() -> bool:
 
 func _build(inner: Node3D) -> Dictionary:
 	match kind:
+		"rover":
+			# модель ровера смотрит вдоль +X, а машины банды — вдоль +Z
+			_rover_root = Models.pivot(inner, Vector3.ZERO)
+			_rover_root.rotation.y = -PI / 2
+			rover = RoverModel.build(_rover_root, Color("5a3a8a"))
 		"gangcar", "getaway":
 			var d := {"car": "suv" if kind == "gangcar" else "minivan", "primary": Color("2a2632") if kind == "gangcar" else Color("6a4a8a"),
 				"secondary": Color("2a2e36"), "glass": Color("402040"), "rim": Color("3a3d44")}
@@ -153,6 +161,9 @@ func _tick(dt: float) -> void:
 			_shoot_from_roof(dt, tgt, 9.0)
 		"getaway":
 			_flee(dt, tgt)
+		"rover":
+			_drive_at(dt, tgt, 3.6)
+			_rover_shoot(tgt)
 		"drone":
 			_drone(dt, tgt)
 		"turret":
@@ -202,6 +213,22 @@ func _shoot_from_roof(_dt: float, tgt: Fighter, range_m: float) -> void:
 	if fire_t <= 0.0 and d.length() < range_m:
 		fire_t = randf_range(2.0, 3.2) / float(Game.diff().aggr)
 		Shot.fire(level, gun.global_position + d.normalized() * 0.6, d, {"kind": "bolt", "team": 1, "dmg": 7.0, "speed": 14.0, "col": Color("ff3a3a"), "owner": self})
+		Sfx.play("blaster", 0.1, -8.0)
+
+
+## Ровер стреляет из пушки на крыше; перед выстрелом мигает «!».
+func _rover_shoot(tgt: Fighter) -> void:
+	if tgt == null or rover.is_empty():
+		return
+	var g: Node3D = rover.gun
+	var d := tgt.chest() - g.global_position
+	if d.length() > 11.0:
+		return
+	if fire_t <= 0.5 and fire_t > 0.45:
+		Fx.text(level, g.global_position + Vector3(0, 0.9, 0), "!", Color("ff4a4a"), 64, 0.4)
+	if fire_t <= 0.0:
+		fire_t = randf_range(2.2, 3.0) / float(Game.diff().aggr)
+		Shot.fire(level, g.global_position + d.normalized() * 0.7, d, {"kind": "bolt", "team": 1, "dmg": 7.0, "speed": 14.0, "col": Color("ff3a3a"), "owner": self})
 		Sfx.play("blaster", 0.1, -8.0)
 
 
@@ -308,6 +335,13 @@ func _visuals(dt: float) -> void:
 	elif _meshes.size() > 0 and _meshes[0].material_overlay != null:
 		for m in _meshes:
 			m.material_overlay = null
+	if not rover.is_empty():
+		var look := 0.0
+		var tgt: Fighter = level.nearest_hero(self) if level else null
+		if tgt:
+			var l: Vector3 = _rover_root.global_transform.basis.inverse() * (tgt.global_position - global_position)
+			look = atan2(-l.z, l.x)
+		RoverModel.animate(rover, dt, vel.length(), look)
 	if kind == "drone" and shadow:
 		shadow.position = Vector3(0, -position.y + 0.02, 0)
 	if laugh_label:

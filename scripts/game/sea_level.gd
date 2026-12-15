@@ -521,6 +521,7 @@ func _spawn_foes() -> void:
 	spawn_foe("jelly", Vector3(134, 5, 0))
 	spawn_foe("ray", Vector3(146, 9, 0))
 	spawn_foe("crab", Vector3(156, 0, 0))
+	spawn_foe("rover", Vector3(128, 0, 0))
 	spawn_foe("moray", Vector3(160.2, 1.4, 0.3))
 	spawn_foe("jelly", Vector3(170, 12, 0))
 	# сети
@@ -530,12 +531,14 @@ func _spawn_foes() -> void:
 	spawn_foe("mine", Vector3(228, 4, 0))
 	spawn_foe("crab", Vector3(195, 0, 0))
 	spawn_foe("crab", Vector3(218, 0, 0))
+	spawn_foe("rover", Vector3(232, 0, 0))
 	spawn_foe("shark", Vector3(210, 13, 0))
 	# пещера
 	spawn_foe("ray", Vector3(262, 4, 0))
 	spawn_foe("jelly", Vector3(270, 6, 0))
 	spawn_foe("moray", Vector3(270.2, 1.4, 0.3))
 	spawn_foe("ray", Vector3(286, 5, 0))
+	spawn_foe("rover", Vector3(282, 0, 0))
 	spawn_foe("jelly", Vector3(296, 3, 0))
 	if Game.difficulty > 0:
 		spawn_foe("shark", Vector3(120, 14, 0))

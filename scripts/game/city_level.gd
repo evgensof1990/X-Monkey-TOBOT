@@ -626,6 +626,8 @@ func _start_parts() -> void:
 		parts_left.append(Pickup.spawn(self, "part", p + Vector3(0, 0.6, 0), {"tag": "part"}))
 		if j % 2 == 0:
 			spawn_foe("drone", p + Vector3(2.0, 1.8, 2.0))
+		if j == 3 or j == 6:
+			spawn_foe("rover", CityMap.snap_to_road(p))
 
 
 # --- 4. заложники
@@ -812,6 +814,7 @@ func _reveal_base() -> void:
 	spawn_foe("turret", Vector3(base_lot.x - 5.0, 0, rz + 1.5))
 	spawn_foe("turret", Vector3(base_lot.x + 5.0, 0, rz + 1.5))
 	spawn_foe("gangcar", CityMap.snap_to_road(base_lot + Vector3(-20, 0, 10)))
+	spawn_foe("rover", Vector3(base_lot.x - 12.0, 0, rz))
 	spawn_monkey("bandit", Vector3(base_lot.x - 2.0, 0, rz - 1.0))
 	spawn_monkey("gunbot", Vector3(base_lot.x + 2.0, 0, rz - 1.0))
 	Pickup.spawn(self, "weapon", Vector3(base_lot.x - 8.0, 0.6, rz), {"weapon": "plasma"})

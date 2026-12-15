@@ -20,6 +20,7 @@ const STATS := {
 	"crab": {"hp": 60.0, "size": 1.1, "points": 350, "dmg": 9.0},
 	"mine": {"hp": 8.0, "size": 0.9, "points": 50, "dmg": 18.0},
 	"piranha": {"hp": 12.0, "size": 0.55, "points": 80, "dmg": 5.0},
+	"rover": {"hp": 80.0, "size": 1.0, "points": 450, "dmg": 8.0},
 }
 
 var home := Vector3.ZERO
@@ -38,6 +39,7 @@ var _bell: Node3D
 var _tent: Array = []
 var _chain: MeshInstance3D
 var _away_t := -1.0
+var rover := {}
 
 
 func setup(k: String) -> void:
@@ -85,12 +87,14 @@ func hit_center(_p: Vector3) -> Vector3:
 
 
 func hit_radius() -> float:
-	return {"shark": 1.0, "moray": 0.6, "ray": 0.9, "jelly": 0.6, "crab": 0.7, "mine": 0.6, "piranha": 0.35}.get(kind, 0.6)
+	return {"shark": 1.0, "moray": 0.6, "ray": 0.9, "jelly": 0.6, "crab": 0.7, "rover": 0.9, "mine": 0.6, "piranha": 0.35}.get(kind, 0.6)
 
 
 func chest() -> Vector3:
 	if kind == "crab":
 		return global_position + Vector3(0, 0.5, 0)
+	if kind == "rover":
+		return global_position + Vector3(0, 1.0, 0)
 	return global_position
 
 
@@ -98,6 +102,8 @@ func chest() -> Vector3:
 
 func _build(inner: Node3D) -> Dictionary:
 	match kind:
+		"rover":
+			rover = RoverModel.build(inner, Color("2a7a8a"), true)
 		"shark":
 			_fish(inner, Color("6a7e92"), Color("e8eef2"), Vector3(2.6, 0.8, 0.8), true)
 		"piranha":
@@ -204,7 +210,7 @@ func take_hit(attacker: Node, d: float, knock: Vector3, _launch: bool, _stun: fl
 		return false
 	hp -= d
 	flash_t = 0.1
-	if kind not in ["mine", "crab"]:
+	if kind not in ["mine", "crab", "rover"]:
 		vel += knock.normalized() * minf(knock.length(), 8.0) * (0.3 if kind == "shark" else 0.6)
 	if act == "dash":
 		act = ""
@@ -222,7 +228,7 @@ func _defeated(_by: Node) -> void:
 		"mine":
 			_explode()
 			return
-		"crab":
+		"crab", "rover":
 			set_state(S.DEAD)
 			Fx.explosion(level, chest(), 1.4, false)
 			Fx.debris(level, chest(), Color("d8542a"), 12, 0.9)
@@ -295,7 +301,7 @@ func _tick(dt: float) -> void:
 			vel = Vector3(sin(anim_t * 0.5 + phase) * 0.6, sin(anim_t * 1.4 + phase) * 0.9, 0)
 			if tgt and dist < 6.0:
 				vel += to.normalized() * 0.5
-		"crab":
+		"crab", "rover":
 			_crab(dt, tgt, to, dist)
 		"mine":
 			vel = Vector3(0, sin(anim_t * 1.2 + phase) * 0.25, 0)
@@ -470,7 +476,16 @@ func _visuals(dt: float) -> void:
 		facing = int(face)
 	if kind == "moray" and act == "bite":
 		facing = 1 if dir.x > 0 else -1
-	if kind in ["shark", "piranha", "moray", "ray", "crab"]:
+	if not rover.is_empty():
+		var tgt: Fighter = level.nearest_hero(self) if level else null
+		var look := 0.0
+		if tgt:
+			var l: Vector3 = model.global_transform.basis.inverse() * (tgt.global_position - global_position)
+			look = atan2(-l.z, l.x)
+		RoverModel.animate(rover, dt, vel.x * facing, look)
+		if absf(vel.x) > 0.2:
+			facing = 1 if vel.x > 0 else -1
+	if kind in ["shark", "piranha", "moray", "ray", "crab", "rover"]:
 		model.rotation.y = lerp_angle(model.rotation.y, 0.0 if facing > 0 else PI, minf(1.0, dt * 8.0))
 	var t := anim_t
 	if _tail:

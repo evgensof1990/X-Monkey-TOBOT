@@ -20,6 +20,7 @@ var current: Node = null
 func _ready() -> void:
 	Game.main = self
 	var args := OS.get_cmdline_user_args()
+	_setup_shots(args)
 	if args.has("--smoke"):
 		# Автотест: два героя-бота сразу на уровне.
 		Pads.virtual[100] = {}
@@ -61,14 +62,6 @@ func _ready() -> void:
 			get_tree().create_timer(3.0).timeout.connect(func():
 				if current and current.has_method("_combine") and current.giant == null:
 					current._combine(current.heroes.filter(func(h): return h.is_active())))
-		# Для проверки картинки: --shot=10,20 — сохранить кадры на 10-й и 20-й секунде в /tmp/shot_<сек>.png
-		for a3 in args:
-			if String(a3).begins_with("--shot="):
-				for sec in String(a3).substr(7).split(","):
-					var t := float(sec)
-					get_tree().create_timer(t, true, false, true).timeout.connect(func():
-						get_viewport().get_texture().get_image().save_png("/tmp/shot_%d.png" % int(t))
-						print("SHOT ", t))
 	elif args.has("--options"):
 		show_screen("options")
 	elif args.has("--select"):
@@ -99,3 +92,14 @@ func show_screen(screen: String, data: Dictionary = {}) -> void:
 	add_child(s)
 	current = s
 	Game.tune_scene(s)
+
+
+## Для проверки картинки: --shot=10,20 — сохранить кадры на 10-й и 20-й секунде в /tmp/shot_<сек>.png
+func _setup_shots(args: PackedStringArray) -> void:
+	for a3 in args:
+		if String(a3).begins_with("--shot="):
+			for sec in String(a3).substr(7).split(","):
+				var t := float(sec)
+				get_tree().create_timer(t, true, false, true).timeout.connect(func():
+					get_viewport().get_texture().get_image().save_png("/tmp/shot_%d.png" % int(t))
+					print("SHOT ", t))

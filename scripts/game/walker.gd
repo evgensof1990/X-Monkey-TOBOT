@@ -147,5 +147,15 @@ func _visuals(dt: float) -> void:
 	super._visuals(dt)
 	if parts.has("pilot_parts"):
 		Models.pose(parts.pilot_parts, "pilot", anim_t, 0.0, true)
+	if parts.has("walker_lights"):
+		# мигалки, качающиеся антенны, камеры «осматриваются», из труб идёт дым
+		for i in parts.walker_lights.size():
+			(parts.walker_lights[i] as Node3D).visible = int(anim_t * 3.0 + i) % 2 == 0
+		for i in parts.walker_ants.size():
+			(parts.walker_ants[i] as Node3D).rotation.z = sin(anim_t * 4.0 + i) * 0.12 * (1.0 + absf(vel.x) * 0.3)
+		for i in parts.walker_cams.size():
+			(parts.walker_cams[i] as Node3D).rotation.y = sin(anim_t * 0.8 + i * 2.0) * 0.6
+		if level and int(anim_t * 4.0) != int((anim_t - dt) * 4.0) and state != S.DEAD:
+			Fx.dust(level, global_position + Vector3(-0.4 * facing, 3.4, -0.5), 1, 0.12)
 	if model:
 		model.rotation.y = lerp_angle(model.rotation.y, deg_to_rad(70.0) * facing, minf(1.0, dt * 6.0))

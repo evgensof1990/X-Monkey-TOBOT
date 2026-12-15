@@ -111,6 +111,20 @@ func _hero_view(st: Dictionary, i: int) -> Dictionary:
 	(st.car_holder as Node3D).add_child(c)
 	var car := Models.build_car(c, d)
 	var v := {"robot": r, "parts": parts, "car": c, "rotors": car.rotors}
+	if d.get("twins", false):
+		# Тобот Твинс: рядом стоит второй брат (красный) и его внедорожник
+		var d2 := Heroes.data("TR")
+		var r2 := Node3D.new()
+		r.add_child(r2)
+		r2.position = Vector3(1.15, 0, -0.5)
+		r2.rotation.y = -0.35
+		v["parts2"] = Models.build_robot(r2, d2)
+		r.position.x -= 0.45
+		var c2 := Node3D.new()
+		c.add_child(c2)
+		c2.position = Vector3(0.0, 0, -2.4)
+		var car2 := Models.build_car(c2, d2)
+		v.rotors = (v.rotors as Array) + (car2.rotors as Array)
 	st.cache[i] = v
 	return v
 
@@ -173,6 +187,9 @@ func _build_ui() -> void:
 		sb.shadow_size = 6
 		panel.add_theme_stylebox_override("panel", sb)
 		grid.add_child(panel)
+		if d.get("twins", false):
+			# карточка братьев: наполовину синяя, наполовину красная
+			panel.add_child(UiKit.rect(Heroes.data("TR").primary, Vector2(CARD.x * 0.5, 8), Vector2(CARD.x * 0.5 - 8, CARD.y - 16)))
 		var shine := UiKit.rect(Color(1, 1, 1, 0.12), Vector2(5, 5), Vector2(CARD.x - 10, 22))
 		panel.add_child(shine)
 		var letter := UiKit.label(String(d.id), 44, d.eye if d.id != "T" else Color("1d3a12"), 7)
@@ -393,6 +410,8 @@ func _process(dt: float) -> void:
 		st.pose_t += dt
 		var pn: String = st.pose
 		Models.pose(v.parts, pn, t + p * 0.7, 0.0)
+		if v.has("parts2"):
+			Models.pose(v.parts2, pn, t + p * 0.7 + 0.4, 0.0)
 		var r: Node3D = v.robot
 		var base_yaw: float = [0.35, -0.35, 0.0][p]
 		r.rotation.y = base_yaw + sin(t * 0.7 + p) * 0.45

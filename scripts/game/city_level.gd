@@ -444,8 +444,17 @@ func _goals() -> Array:
 					g.append((p as Node3D).global_position)
 		3:
 			for c in cages:
-				if not c.done:
+				if c.done:
+					continue
+				# сначала охрана клетки, потом сама клетка
+				var guard_at := []
+				for gd in c.guards:
+					if is_instance_valid(gd) and not (gd as Fighter).is_dead():
+						guard_at.append((gd as Node3D).global_position)
+				if guard_at.is_empty():
 					g.append(c.pos)
+				else:
+					g.append_array(guard_at)
 		4:
 			if scout:
 				g.append(scout.global_position)

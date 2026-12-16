@@ -175,13 +175,17 @@ func _build_glb(inner: Node3D) -> void:
 	var first := true
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		var a := m.global_transform * m.get_aabb() if m.is_inside_tree() else m.get_aabb()
+		var a := (inst.global_transform.affine_inverse() * m.global_transform) * m.get_aabb() if m.is_inside_tree() else m.get_aabb()
 		aabb = a if first else aabb.merge(a)
 		first = false
 	var k := HEIGHT / maxf(0.1, aabb.size.y)
 	inst.scale = Vector3.ONE * k
 	inst.position.y = -aabb.position.y * k
 	_anim = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim:
+		for n in _anim.get_animation_list():
+			if String(n).to_lower() in ["idle", "walk"]:
+				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	_cry_mat = Models.glow(Color("4ad8ff"), 2.5)
 	_play("idle")
 

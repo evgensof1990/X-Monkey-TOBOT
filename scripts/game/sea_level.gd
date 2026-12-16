@@ -229,6 +229,16 @@ func _light_rays(rng: RandomNumberGenerator) -> void:
 
 ## Кораллы, водоросли, камни, анемоны — по всему дну (больше на рифе в начале).
 func _reef(rng: RandomNumberGenerator) -> void:
+	# большие готовые коралловые рифы на заднем плане (своя случайность, чтобы не сдвинуть уровень)
+	var cr := RandomNumberGenerator.new()
+	cr.seed = 7707
+	for i in 22:
+		var reef := Models.glb(self, "res://assets/models/sea/coral.glb")
+		if reef == null:
+			break
+		reef.position = Vector3(-8.0 + i * 19.0 + cr.randf_range(-5.0, 5.0), 0.0, cr.randf_range(-11.0, -5.0))
+		reef.rotation.y = cr.randf_range(-PI, PI)
+		reef.scale = Vector3.ONE * cr.randf_range(1.0, 1.9)
 	var kelp_m := ShaderMaterial.new()
 	kelp_m.shader = load("res://shaders/kelp.gdshader")
 	var rock_m := Models.mat(Color("4a4e58"), 0.05, 0.9)
@@ -373,6 +383,10 @@ func _dolphin(parent: Node3D, k: float) -> Node3D:
 	var d := Node3D.new()
 	parent.add_child(d)
 	d.scale = Vector3.ONE * k
+	# готовая модель дельфина (плавает сама); пустой «хвост» оставляем для старого кода
+	if Models.glb(d, "res://assets/models/sea/dolphin.glb", 1.2):
+		Models.pivot(d, Vector3(-1.6, 0, 0), "tail")
+		return d
 	var skin := Models.mat(Color("7a9ab8"), 0.2, 0.35)
 	var belly := Models.mat(Color("e8eef2"), 0.0, 0.5)
 	Models.sph(d, 0.7, Vector3.ZERO, skin, Vector3(2.4, 1.0, 0.95))

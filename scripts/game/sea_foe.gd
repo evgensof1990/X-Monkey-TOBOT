@@ -39,6 +39,14 @@ var _bell: Node3D
 var _tent: Array = []
 var _chain: MeshInstance3D
 var _away_t := -1.0
+var _model_glb: Node3D = null
+const GLB := {
+	"shark": "res://assets/models/sea/shark.glb",
+	"moray": "res://assets/models/sea/moray.glb",
+	"ray": "res://assets/models/sea/ray.glb",
+	"crab": "res://assets/models/sea/crab.glb",
+	"piranha": "res://assets/models/sea/piranha.glb",
+}
 var rover := {}
 
 
@@ -101,6 +109,20 @@ func chest() -> Vector3:
 # ------------------------------------------------------------------ МОДЕЛИ
 
 func _build(inner: Node3D) -> Dictionary:
+	# готовые модели (assets/models/sea, авторы — в CREDITS.md); если файла нет — рисуем сами
+	if kind in GLB and ResourceLoader.exists(GLB[kind]):
+		_model_glb = Models.glb(inner, GLB[kind], 1.0 if kind != "piranha" else 1.6)
+		match kind:
+			"shark":
+				_glow_mat = Models.glow(Color("ff3a3a"), 0.0)
+			"ray":
+				_glow_mat = Models.glow(Color("6ad8ff"), 1.0)
+				for i in 5:
+					Models.sph(_model_glb, 0.07, Vector3(-0.35 + i * 0.15, 0.12, 0.35 * sin(i * 1.3)), _glow_mat)
+			"crab":
+				# красные глаза-огоньки и пушка остаются игровыми подсказками
+				_glow_mat = Models.glow(Color("ff3a3a"), 3.0)
+		return {}
 	match kind:
 		"rover":
 			rover = RoverModel.build(inner, Color("2a7a8a"), true)
@@ -492,6 +514,9 @@ func _visuals(dt: float) -> void:
 		_tail.rotation.y = sin(t * (9.0 if act == "dash" else 5.0)) * 0.45
 	match kind:
 		"ray":
+			if _model_glb:
+				# скат плоский: наклоняем его к камере, чтобы было видно спину
+				_model_glb.rotation.x = 0.65 * float(facing)
 			for i in _fins.size():
 				(_fins[i] as Node3D).rotation.x = sin(t * 3.0) * 0.35 * (1 if i == 0 else -1)
 		"jelly":
@@ -508,7 +533,12 @@ func _visuals(dt: float) -> void:
 			if _chain:
 				_chain.visible = true
 		"moray":
-			for i in 6:
+			if _tail == null:
+				if _model_glb:
+					# готовая мурена извивается целиком
+					_model_glb.rotation.z = sin(t * 3.0) * 0.08 + (0.25 if act == "bite" else 0.0)
+					_model_glb.position.y = sin(t * 2.0) * 0.08
+			for i in (6 if _tail else 0):
 				var seg := _tail.get_node_or_null("seg%d" % i) as Node3D
 				if seg:
 					seg.position.y = sin(t * 4.0 - i * 0.8) * 0.12

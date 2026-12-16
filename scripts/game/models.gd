@@ -197,6 +197,30 @@ static func torus(parent: Node3D, r_in: float, r_out: float, pos: Vector3, m: Ma
 	return mi
 
 
+static var _glb_cache := {}
+
+
+## Готовая модель из .glb: ставим в parent и запускаем её первое движение по кругу
+## (с разной фазой, чтобы стая рыб не махала хвостами в такт). Нет файла — null.
+static func glb(parent: Node3D, path: String, anim_speed: float = 1.0, anim: String = "") -> Node3D:
+	if not ResourceLoader.exists(path):
+		return null
+	if not _glb_cache.has(path):
+		_glb_cache[path] = load(path)
+	var inst: Node3D = (_glb_cache[path] as PackedScene).instantiate()
+	parent.add_child(inst)
+	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.get_animation_list().size() > 0:
+		var n: StringName = ap.get_animation_list()[0]
+		if anim != "" and ap.has_animation(anim):
+			n = anim
+		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		ap.play(n)
+		ap.speed_scale = anim_speed
+		ap.seek(randf() * ap.current_animation_length, true)
+	return inst
+
+
 static func pivot(parent: Node3D, pos: Vector3, pname: String = "") -> Node3D:
 	var n := Node3D.new()
 	n.position = pos

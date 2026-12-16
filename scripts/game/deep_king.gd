@@ -128,7 +128,7 @@ func _build(inner: Node3D) -> Dictionary:
 		var first := true
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
-			var a := m.global_transform * m.get_aabb() if m.is_inside_tree() else m.get_aabb()
+			var a := (inst.global_transform.affine_inverse() * m.global_transform) * m.get_aabb() if m.is_inside_tree() else m.get_aabb()
 			aabb = a if first else aabb.merge(a)
 			first = false
 		# модель вытянута вдоль X, голова смотрит в +X (если нет — поверните её в Blender)
@@ -137,7 +137,9 @@ func _build(inner: Node3D) -> Dictionary:
 		inst.position = -aabb.get_center() * k
 		_anim = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if _anim and _anim.get_animation_list().size() > 0:
-			_anim.play(_anim.get_animation_list()[0])
+			var an: StringName = _anim.get_animation_list()[0]
+			_anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+			_anim.play(an)
 		for s in [-1.0, 1.0]:
 			Models.sph(_glow_node, 0.18, Vector3(HEAD * 0.85, 0.5, 0.75 * s), _eyes_mat)
 			Models.box(inner, Vector3(0.12, 0.8, 0.05), Vector3(1.4, 0, 0.95 * s), _gill_mat)
@@ -348,7 +350,8 @@ func _tick(dt: float) -> void:
 				_start("")
 		"bubbles":
 			vel = vel.move_toward(Vector3.ZERO, dt * 6.0)
-			_jaw.rotation.z = -minf(0.6, act_t * 1.2) if _jaw else 0.0
+			if _jaw:
+				_jaw.rotation.z = -minf(0.6, act_t * 1.2)
 			if act_t > 0.6 and not _hit_done and tgt:
 				_hit_done = true
 				var d: Vector3 = (tgt.chest() - _ends()[0]).normalized()
@@ -360,7 +363,8 @@ func _tick(dt: float) -> void:
 		"tail":
 			vel = Vector3.ZERO
 			if act_t < 0.6:
-				_tail_p.rotation.y = -act_t * 1.2 if _tail_p else 0.0
+				if _tail_p:
+					_tail_p.rotation.y = -act_t * 1.2
 			elif not _hit_done:
 				_hit_done = true
 				Fx.ring(level, _ends()[1], Color("aef0ff"), 3.5, 0.3, true)

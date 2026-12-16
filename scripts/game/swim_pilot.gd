@@ -47,28 +47,14 @@ func rebuild() -> void:
 	var hull := Models.paint(prim)
 	var dark := Models.mat(sec.darkened(0.2), 0.7, 0.35)
 	var metal := Models.mat(Color("8a8e98"), 0.85, 0.3)
-	# корпус-«сигара» смотрит вдоль оси X
-	Models.sph(sub, 0.55, Vector3(0, 0, 0), hull, Vector3(2.3, 0.95, 0.95))
-	Models.sph(sub, 0.45, Vector3(0.95, 0, 0), hull, Vector3(0.9, 0.9, 0.9))
-	Models.box(sub, Vector3(1.6, 0.08, 0.08), Vector3(0, 0.35, 0.42), dark)
-	Models.box(sub, Vector3(1.6, 0.08, 0.08), Vector3(0, 0.35, -0.42), dark)
-	# рубка с окном и перископом
-	Models.box(sub, Vector3(0.6, 0.45, 0.42), Vector3(0.05, 0.62, 0), hull, Vector3.ZERO, 0.12)
-	Models.sph(sub, 0.13, Vector3(0.3, 0.66, 0.0), Models.glow(Color("9fe8ff"), 1.5), Vector3(0.6, 1, 1.6))
-	Models.cyl(sub, 0.04, 0.5, Vector3(-0.1, 1.05, 0), metal)
-	Models.box(sub, Vector3(0.22, 0.07, 0.07), Vector3(0.0, 1.3, 0), metal)
-	# иллюминаторы по бортам
-	for i in 3:
-		for s in [-1.0, 1.0]:
-			Models.cyl(sub, 0.1, 0.04, Vector3(-0.5 + i * 0.45, 0.05, 0.5 * s), Models.glow(Color("ffe8a0"), 1.6), Vector3(PI / 2, 0, 0))
-	# рули сзади и винт
-	Models.box(sub, Vector3(0.4, 0.5, 0.05), Vector3(-1.15, 0.2, 0), dark)
-	Models.box(sub, Vector3(0.4, 0.05, 0.8), Vector3(-1.15, 0, 0), dark)
-	prop = Models.pivot(sub, Vector3(-1.38, 0, 0), "prop")
-	for k in 3:
-		Models.box(prop, Vector3(0.05, 0.5, 0.12), Vector3.ZERO, metal, Vector3(k * TAU / 3.0, 0, 0))
-	# прожектор спереди: им же светим в тёмной пещере
-	Models.sph(sub, 0.12, Vector3(1.35, -0.1, 0), Models.glow(Color("fff2c0"), 3.0))
+	var ready_sub := Models.glb(sub, "res://assets/models/sea/sub.glb")
+	if ready_sub:
+		# готовая подлодка-батискаф, корпус подкрашен в цвет героя
+		_tint_sub(ready_sub, prim)
+		prop = Models.pivot(sub, Vector3(-1.38, 0, 0), "prop")
+		Models.sph(sub, 0.12, Vector3(1.4, -0.1, 0), Models.glow(Color("fff2c0"), 3.0))
+	else:
+		_own_sub(prim, hull, dark, metal)
 	sub.visible = false
 	lamp = SpotLight3D.new()
 	lamp.light_color = Color("fff2d0")
@@ -382,3 +368,43 @@ func bot_think(dt: float) -> void:
 				_bot_t = 0.3
 	var mv := Vector2(to.x, -to.y)
 	v["move"] = mv.normalized() if mv.length() > 0.6 else Vector2.ZERO
+
+
+## Рисованная подлодка (если нет готовой модели).
+func _own_sub(prim: Color, hull: Material, dark: Material, metal: Material) -> void:
+	# корпус-«сигара» смотрит вдоль оси X
+	Models.sph(sub, 0.55, Vector3(0, 0, 0), hull, Vector3(2.3, 0.95, 0.95))
+	Models.sph(sub, 0.45, Vector3(0.95, 0, 0), hull, Vector3(0.9, 0.9, 0.9))
+	Models.box(sub, Vector3(1.6, 0.08, 0.08), Vector3(0, 0.35, 0.42), dark)
+	Models.box(sub, Vector3(1.6, 0.08, 0.08), Vector3(0, 0.35, -0.42), dark)
+	# рубка с окном и перископом
+	Models.box(sub, Vector3(0.6, 0.45, 0.42), Vector3(0.05, 0.62, 0), hull, Vector3.ZERO, 0.12)
+	Models.sph(sub, 0.13, Vector3(0.3, 0.66, 0.0), Models.glow(Color("9fe8ff"), 1.5), Vector3(0.6, 1, 1.6))
+	Models.cyl(sub, 0.04, 0.5, Vector3(-0.1, 1.05, 0), metal)
+	Models.box(sub, Vector3(0.22, 0.07, 0.07), Vector3(0.0, 1.3, 0), metal)
+	# иллюминаторы по бортам
+	for i in 3:
+		for s in [-1.0, 1.0]:
+			Models.cyl(sub, 0.1, 0.04, Vector3(-0.5 + i * 0.45, 0.05, 0.5 * s), Models.glow(Color("ffe8a0"), 1.6), Vector3(PI / 2, 0, 0))
+	# рули сзади и винт
+	Models.box(sub, Vector3(0.4, 0.5, 0.05), Vector3(-1.15, 0.2, 0), dark)
+	Models.box(sub, Vector3(0.4, 0.05, 0.8), Vector3(-1.15, 0, 0), dark)
+	prop = Models.pivot(sub, Vector3(-1.38, 0, 0), "prop")
+	for k in 3:
+		Models.box(prop, Vector3(0.05, 0.5, 0.12), Vector3.ZERO, metal, Vector3(k * TAU / 3.0, 0, 0))
+	# прожектор спереди: им же светим в тёмной пещере
+	Models.sph(sub, 0.12, Vector3(1.35, -0.1, 0), Models.glow(Color("fff2c0"), 3.0))
+
+
+func _tint_sub(inst: Node, prim: Color) -> void:
+	var tint := prim.lerp(Color.WHITE, 0.3)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if src == null:
+				continue
+			var t := src.duplicate() as BaseMaterial3D
+			# дерево и медь корпуса окрашиваются, тёмные винты почти не меняются
+			t.albedo_color = src.albedo_color * tint * 1.6
+			m.set_surface_override_material(i, t)

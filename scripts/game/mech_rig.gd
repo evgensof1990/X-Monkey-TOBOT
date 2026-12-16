@@ -32,7 +32,10 @@ const SCENES := {
 	# Когда появится assets/models/giant/giant_mech.glb (со скелетом и клипами Mixamo:
 	# idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer) — он подхватится сам.
 	"giant": "res://assets/models/giant/giant_mech.glb",
-	"twins_combo": "res://assets/models/giant/twins_combo.glb",
+	# соединённые братья Твинс — тот же робот, что и братья, только огромный
+	"twins_combo": "res://assets/models/robots/twin.glb",
+	# Тобот A (Robot Police Unit, Jungle Jim): чёрная модель, красится «градиентом» в тёмно-синий и белый
+	"a_sleek": "res://assets/models/robots/a_sleek.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
 	"m_chimp": "res://assets/models/monkeys/chimp.glb",
 	"m_simio": "res://assets/models/monkeys/simio.glb",
@@ -44,10 +47,12 @@ const SCENES := {
 }
 ## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
 ## Порог «цветности» текстуры, с которого деталь перекрашивается (для блёклых моделей ниже).
-const SAT := {"twin_blue": [0.05, 0.16], "twin_red": [0.05, 0.16]}
-const WHITE_TINT := {"twin_blue": 0.5, "twin_red": 0.5, "twins_combo": 0.8, "pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
+const SAT := {"twin_blue": [0.05, 0.16], "twin_red": [0.05, 0.16], "twins_combo": [0.05, 0.16]}
+## Чёрные модели: тёмное -> основной цвет героя, светлое -> второй цвет.
+const GRAD := {"a_sleek": 0.85}
+const WHITE_TINT := {"twin_blue": 0.5, "twin_red": 0.5, "twins_combo": 0.5, "pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
 ## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
-const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3, "twin_blue": 0.35, "twin_red": 0.35}
+const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3, "twin_blue": 0.35, "twin_red": 0.35, "twins_combo": 0.35}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -178,6 +183,12 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 				sm.set_shader_parameter("white_tint", (d.primary as Color).lerp(Color.WHITE, 0.45))
 				sm.set_shader_parameter("white_amount", float(WHITE_TINT.get(key, 0.0)))
 				sm.set_shader_parameter("lum_ref", float(LUM_REF.get(key, -1.0)))
+				if GRAD.has(key):
+					sm.set_shader_parameter("grad_amount", float(GRAD[key]))
+					sm.set_shader_parameter("grad_dark", d.primary)
+					sm.set_shader_parameter("grad_light", d.get("secondary", Color.WHITE))
+					sm.set_shader_parameter("grad_lo", 0.15)
+					sm.set_shader_parameter("grad_hi", 0.24)
 				if SAT.has(key):
 					sm.set_shader_parameter("sat_lo", float(SAT[key][0]))
 					sm.set_shader_parameter("sat_hi", float(SAT[key][1]))

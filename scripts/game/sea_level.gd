@@ -22,7 +22,7 @@ const CAVE := Vector2(244.0, 303.0)
 const CAVE_ROOF := 8.5
 
 const MISSIONS := [
-	{"title": "НАЙДИ СУНДУК В ЗАТОНУВШЕМ КОРАБЛЕ", "radio": "Под водой! Следи за ВОЗДУХОМ — лови пузыри. Плыви к затонувшему кораблю, там сундук!"},
+	{"title": "НАЙДИ СУНДУК В ЗАТОНУВШЕМ КОРАБЛЕ", "radio": "Под водой! Полоска ВОЗДУХА вверху убывает. Пополнить: лови большие пузыри со дна или стой у светящейся станции. Плыви к затонувшему кораблю, там сундук!"},
 	{"title": "ПОЧИНИ СТАНЦИЮ", "radio": "Станция сломана! Собери 4 детали и подплыви к ней — она снова даст воздух."},
 	{"title": "ОСВОБОДИ ДЕЛЬФИНЯТ", "radio": "Дельфинята запутались в сетях! Бей по сетям, чтобы их освободить. Осторожно, мины!"},
 	{"title": "ТЁМНАЯ ПЕЩЕРА", "radio": "В пещере темно — у тебя есть фонарь. Найди там третью жемчужину!"},
@@ -65,6 +65,8 @@ var air_ui: Control
 var weapon_huds: Array = []
 var _schools: Array = []
 var _rays: Array = []
+var _snow: CPUParticles3D
+var backdrop_m: ShaderMaterial
 var _assist_t := 0.0
 var _boss_intro_t := 0.0
 var _mama := false
@@ -156,7 +158,7 @@ func _env() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	sun = Stage.make_sun(self, Vector3(deg_to_rad(-70), deg_to_rad(-20), 0), 0.85, Color("b8f0ff"))
+	sun = Stage.make_sun(self, Vector3(deg_to_rad(-70), deg_to_rad(-20), 0), 0.75, Color("b8f0ff"))
 	sun.directional_shadow_max_distance = 40.0
 
 
@@ -164,29 +166,30 @@ func _build_world() -> void:
 	# морское дно
 	var floor_mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(480.0, 72.0)
+	pm.size = Vector2(560.0, 150.0)
 	floor_mi.mesh = pm
 	fm = ShaderMaterial.new()
 	fm.shader = load("res://shaders/seafloor.gdshader")
 	floor_mi.material_override = fm
-	floor_mi.position = Vector3(200.0, 0.0, -14.0)
+	floor_mi.position = Vector3(200.0, 0.0, -53.0)
 	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mi)
 	# поверхность воды снизу — светлое мерцающее «небо»
 	var top := MeshInstance3D.new()
 	var tp := PlaneMesh.new()
-	tp.size = Vector2(480.0, 80.0)
+	tp.size = Vector2(560.0, 150.0)
 	top.mesh = tp
 	var tm := StandardMaterial3D.new()
 	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	tm.albedo_color = Color(0.3, 0.62, 0.78)
 	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	top.material_override = tm
-	top.position = Vector3(200.0, TOP + 0.6, -20.0)
+	top.position = Vector3(200.0, TOP + 0.6, -55.0)
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(top)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	_backdrop()
 	_light_rays(rng)
 	_reef(rng)
 	_wreck()
@@ -202,6 +205,61 @@ func _build_world() -> void:
 	for x in vents:
 		var v := Models.cyl(self, 0.5, 0.4, Vector3(float(x), 0.2, -0.6), Models.mat(Color("4a4a52"), 0.2, 0.8), Vector3.ZERO, 0.25)
 		v.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Дальний фон-градиент, тёмные силуэты скал вдали и «морской снег» вокруг камеры.
+func _backdrop() -> void:
+	var bd := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(700.0, 70.0)
+	bd.mesh = q
+	backdrop_m = ShaderMaterial.new()
+	backdrop_m.shader = load("res://shaders/sea_backdrop.gdshader")
+	bd.material_override = backdrop_m
+	bd.position = Vector3(200.0, 10.0, -125.0)
+	bd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bd)
+	# скалы-силуэты: несколько рядов вглубь — даёт ощущение объёма
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	var rm := Models.mat(Color("2c3e4c"), 0.0, 0.95)
+	for row in 3:
+		var z := -24.0 - row * 16.0
+		var x := -40.0
+		while x < 460.0:
+			var w := r.randf_range(5.0, 14.0)
+			var h := r.randf_range(3.0, 9.0) * (1.0 + row * 0.5)
+			var rock := Models.sph(self, 1.0, Vector3(x, h * 0.25, z + r.randf_range(-4.0, 4.0)), rm, Vector3(w, h, r.randf_range(3.0, 6.0)))
+			rock.rotation.y = r.randf_range(-0.5, 0.5)
+			rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			x += w * r.randf_range(0.9, 1.6)
+	# морской снег: медленно плывущие светлые крупинки рядом с камерой
+	var snow := CPUParticles3D.new()
+	snow.amount = 420
+	snow.lifetime = 9.0
+	snow.preprocess = 9.0
+	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	snow.emission_box_extents = Vector3(22.0, 10.0, 9.0)
+	snow.direction = Vector3(0.3, -1.0, 0.0)
+	snow.spread = 25.0
+	snow.gravity = Vector3.ZERO
+	snow.initial_velocity_min = 0.15
+	snow.initial_velocity_max = 0.45
+	snow.scale_amount_min = 0.5
+	snow.scale_amount_max = 1.4
+	snow.local_coords = false
+	var sq := QuadMesh.new()
+	sq.size = Vector2(0.045, 0.045)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(0.85, 0.95, 1.0, 0.5)
+	sq.material = sm
+	snow.mesh = sq
+	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(snow)
+	_snow = snow
 
 
 func _light_rays(rng: RandomNumberGenerator) -> void:
@@ -285,24 +343,66 @@ func _reef(rng: RandomNumberGenerator) -> void:
 
 
 func _wreck() -> void:
-	# затонувший корабль лежит на боку на заднем плане, в борту — пролом с каютой
-	var hull := Models.mat(Color("5a4a3a"), 0.1, 0.85)
-	var rust := Models.mat(Color("8a5a3a"), 0.4, 0.7)
+	# затонувший грузовой корабль: корпус с ржавчиной и водорослями, рубка, труба, сломанная мачта
+	var hull := ShaderMaterial.new()
+	hull.shader = load("res://shaders/wreck.gdshader")
+	var deckm := ShaderMaterial.new()
+	deckm.shader = hull.shader
+	deckm.set_shader_parameter("paint", Color("4a3a2a"))
+	deckm.set_shader_parameter("plates", 0.0)
+	var rust := Models.mat(Color("6a3a22"), 0.4, 0.75)
+	var glass := Models.mat(Color("0a1a22"), 0.6, 0.15)
 	var root := Node3D.new()
 	add_child(root)
-	root.position = Vector3(84.0, 0, -3.5)
-	root.rotation = Vector3(0, 0, 0.08)
-	Models.box(root, Vector3(36.0, 7.0, 5.0), Vector3(0, 3.5, -1.5), hull)
-	Models.box(root, Vector3(30.0, 1.0, 5.4), Vector3(0, 7.2, -1.5), rust)
-	Models.box(root, Vector3(6.0, 5.0, 4.0), Vector3(-6.0, 10.0, -1.5), hull, Vector3(0, 0, -0.1))
-	Models.cyl(root, 0.4, 9.0, Vector3(6.0, 12.0, -1.5), rust, Vector3(0, 0, 0.25))
-	Models.box(root, Vector3(4.0, 0.2, 0.2), Vector3(6.5, 14.5, -1.5), rust)
-	for i in 6:
-		Models.cyl(root, 0.35, 0.2, Vector3(-12.0 + i * 3.5, 5.0, 1.05), Models.glow(Color("ffe8a0"), 0.6), Vector3(PI / 2, 0, 0))
+	root.position = Vector3(84.0, -0.6, -6.8)
+	root.rotation = Vector3(0.22, 0.0, 0.06)
+	var hm := MeshInstance3D.new()
+	hm.mesh = SeaArt.hull_mesh(40.0, 7.5, 7.0)
+	hm.material_override = hull
+	root.add_child(hm)
+	# рубка на корме: два яруса с тёмными окнами
+	Models.box(root, Vector3(7.0, 3.2, 5.6), Vector3(-12.5, 9.1, 0), hull)
+	Models.box(root, Vector3(5.0, 2.4, 4.6), Vector3(-13.0, 11.9, 0), hull)
+	for i in 5:
+		Models.box(root, Vector3(0.7, 0.8, 0.1), Vector3(-15.0 + i * 1.1, 12.0, 2.32), glass)
+		Models.box(root, Vector3(0.9, 0.9, 0.1), Vector3(-15.6 + i * 1.5, 9.4, 2.82), glass)
+	Models.box(root, Vector3(5.4, 0.15, 5.0), Vector3(-13.0, 13.2, 0), rust)
+	# дымовая труба и сломанная мачта
+	Models.cyl(root, 1.0, 4.0, Vector3(-17.0, 11.5, 0), hull, Vector3(0, 0, 0.12))
+	Models.cyl(root, 1.05, 0.4, Vector3(-17.25, 13.4, 0), rust, Vector3(0, 0, 0.12))
+	Models.cyl(root, 0.32, 9.0, Vector3(4.0, 11.5, 0), rust, Vector3(0, 0, 0.35))
+	Models.cyl(root, 0.18, 5.0, Vector3(2.6, 14.6, 0), rust, Vector3(PI / 2, 0, 0.35))
+	Models.cyl(root, 0.3, 3.5, Vector3(9.5, 8.0, 0.5), rust, Vector3(0.4, 0, 1.25))
+	# грузовые люки на палубе и леера по борту
+	for i in 3:
+		Models.box(root, Vector3(4.0, 0.5, 4.2), Vector3(-4.0 + i * 6.0, 7.7, 0), deckm)
+	for i in 16:
+		var x := -18.0 + i * 2.2
+		if x > 14.0:
+			break
+		Models.cyl(root, 0.06, 1.1, Vector3(x, 8.0, 3.3), rust)
+	Models.cyl(root, 0.05, 33.0, Vector3(-1.5, 8.5, 3.3), rust, Vector3(0, 0, PI / 2))
+	# иллюминаторы светятся тускло-жёлтым
+	for i in 8:
+		Models.cyl(root, 0.32, 0.2, Vector3(-15.0 + i * 3.6, 5.2, 3.45), Models.glow(Color("ffe8a0"), 0.5), Vector3(PI / 2, 0, 0))
+	# кораллы и анемоны поселились на палубе
+	var cr := RandomNumberGenerator.new()
+	cr.seed = 99
+	for i in 5:
+		var co := Models.glb(root, "res://assets/models/sea/coral.glb")
+		if co == null:
+			break
+		co.position = Vector3(-8.0 + i * 5.5 + cr.randf_range(-1.0, 1.0), 7.6, cr.randf_range(-2.0, 2.0))
+		co.scale = Vector3.ONE * cr.randf_range(0.35, 0.6)
+		co.rotation.y = cr.randf() * TAU
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# каюта с сундуком (открыта к камере)
-	Models.box(self, Vector3(7.0, 0.4, 3.0), Vector3(88.0, 0.2, -0.5), hull)
-	Models.box(self, Vector3(7.0, 0.4, 3.0), Vector3(88.0, 4.6, -0.5), hull)
+	Models.box(self, Vector3(7.0, 0.4, 3.0), Vector3(88.0, 0.2, -0.5), deckm)
+	Models.box(self, Vector3(7.0, 0.4, 3.0), Vector3(88.0, 4.6, -0.5), deckm)
 	Models.box(self, Vector3(0.4, 4.8, 1.0), Vector3(84.7, 2.4, -1.5), hull)
+	Models.box(self, Vector3(0.4, 4.8, 1.0), Vector3(91.3, 2.4, -1.5), hull)
+	Models.box(self, Vector3(7.0, 4.8, 0.3), Vector3(88.0, 2.4, -2.0), hull)
 	rocks.append(Rect2(84.5, 4.4, 7.0, 0.6))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("ffd27a")
@@ -457,47 +557,66 @@ func _build_gate() -> void:
 		Models.cyl(self, 0.9, 14.0, Vector3(x, 7.0, -7.0), m)
 
 
-## Стаи рыбок: много маленьких рыбок в одной MultiMesh (дёшево для видеокарты).
+## Стаи рыбок: много рыбок в одной MultiMesh (дёшево для видеокарты).
+## Рыбка — настоящая (тело, хвост, плавники, глаз), виляет хвостом в шейдере.
 func _fish_schools(rng: RandomNumberGenerator) -> void:
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.35, 0.14, 0.06)
-	var cols := [Color("ffd23a"), Color("6ad8ff"), Color("ff8a4a"), Color("b8ff8a")]
-	for s in 7:
+	# [основной цвет, узор (0 серебро, 1 клоун, 2 жёлтый, 3 неон), сколько, размер]
+	var kinds := [
+		[Color("8ab4d0"), 0, 60, 0.9], [Color("ff7a1a"), 1, 14, 1.1], [Color("ffd21a"), 2, 26, 1.25],
+		[Color("2a6aff"), 3, 40, 0.75], [Color("9ac8e0"), 0, 70, 0.8], [Color("ffd21a"), 2, 20, 1.3],
+		[Color("2a6aff"), 3, 36, 0.8], [Color("ff7a1a"), 1, 12, 1.0], [Color("8ab4d0"), 0, 50, 0.95],
+	]
+	for s in kinds.size():
+		var kd: Array = kinds[s]
+		var n: int = kd[2]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = fm
-		mm.instance_count = 24
+		mm.use_custom_data = true
+		mm.mesh = SeaArt.fish_mesh()
+		mm.instance_count = n
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = Models.mat(cols[s % cols.size()], 0.3, 0.4, 0.2)
+		mi.material_override = SeaArt.fish_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		var c := Vector3(rng.randf_range(10.0, 370.0), rng.randf_range(5.0, 15.0), rng.randf_range(-8.0, -2.0))
+		var c := Vector3(10.0 + s * 41.0 + rng.randf_range(-8.0, 8.0), rng.randf_range(5.0, 14.0), rng.randf_range(-7.0, -2.5))
 		if c.x > CAVE.x and c.x < CAVE.y:
 			c.y = 4.0
 		var offs: Array = []
-		for i in 24:
-			offs.append(Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-0.8, 0.8), rng.randf_range(-1.0, 1.0)))
-		_schools.append({"mi": mi, "c": c, "offs": offs, "ph": rng.randf() * TAU, "r": rng.randf_range(4.0, 7.0)})
+		var sc: Array = []
+		var spread := sqrt(float(n)) * 0.32
+		for i in n:
+			offs.append(Vector3(rng.randf_range(-1.0, 1.0) * spread, rng.randf_range(-0.5, 0.5) * spread * 0.6, rng.randf_range(-1.0, 1.0) * spread * 0.6))
+			sc.append(float(kd[3]) * rng.randf_range(0.85, 1.15))
+			var col: Color = kd[0]
+			col = col.lightened(rng.randf_range(-0.08, 0.12))
+			mm.set_instance_custom_data(i, Color(col.r, col.g, col.b, float(kd[1]) / 3.0))
+		_schools.append({"mi": mi, "c": c, "offs": offs, "sc": sc, "ph": rng.randf() * TAU, "r": rng.randf_range(4.0, 7.0),
+			"dir": Vector3.LEFT})
 
 
 func _schools_tick() -> void:
 	var t := Time.get_ticks_msec() / 1000.0
+	var dt := get_physics_process_delta_time()
 	for s in _schools:
 		var mm: MultiMesh = (s.mi as MultiMeshInstance3D).multimesh
-		var a := t * 0.35 + float(s.ph)
-		var center: Vector3 = s.c + Vector3(cos(a) * float(s.r), sin(a * 1.7) * 1.2, sin(a) * 2.0)
-		var dir := Vector3(-sin(a), 0, cos(a) * 0.3).normalized()
+		var a := t * 0.3 + float(s.ph)
+		var r: float = s.r
+		var center: Vector3 = s.c + Vector3(cos(a) * r, sin(a * 1.7) * 1.2, sin(a) * 2.0)
+		var want := Vector3(-sin(a) * r, cos(a * 1.7) * 1.7 * 1.2, cos(a) * 2.0).normalized()
 		# рыбки разбегаются от тоботов
 		for h in heroes:
 			var d: Vector3 = center - (h as Node3D).global_position
-			if d.length() < 4.0:
-				s.c = (s.c as Vector3) + d.normalized() * 0.15
-		var basis := Basis.looking_at(Vector3(dir.z, 0, -dir.x), Vector3.UP) if absf(dir.x) + absf(dir.z) > 0.01 else Basis()
+			if d.length() < 4.5:
+				s.c = (s.c as Vector3) + d.normalized() * 0.18
+		var dir: Vector3 = (s.dir as Vector3).slerp(want, minf(1.0, dt * 2.5)).normalized()
+		s.dir = dir
+		var basis := Basis.looking_at(dir, Vector3.UP)
 		for i in mm.instance_count:
 			var o: Vector3 = s.offs[i]
-			var p := center + o + Vector3(sin(t * 3.0 + i) * 0.15, sin(t * 2.0 + i * 0.7) * 0.1, 0)
-			mm.set_instance_transform(i, Transform3D(basis, p))
+			var p := center + o + Vector3(sin(t * 1.3 + i) * 0.12, sin(t * 1.9 + i * 0.7) * 0.08, cos(t * 1.1 + i * 1.3) * 0.12)
+			var b := basis.rotated(Vector3.UP, sin(t * 1.5 + i * 2.1) * 0.12).scaled(Vector3.ONE * float(s.sc[i]))
+			mm.set_instance_transform(i, Transform3D(b, p))
 
 
 func _place_loot() -> void:
@@ -640,7 +759,7 @@ class AirBars extends Control:
 			draw_rect(Rect2(x, y, w, 20), Color(0.02, 0.05, 0.12, 0.75))
 			var c := Color("6ad8ff") if v > 0.25 else (Color("ff5a5a") if int(_t * 6.0) % 2 == 0 else Color("ffd23a"))
 			draw_rect(Rect2(x + 3, y + 3, (w - 6) * clampf(v, 0, 1), 14), c)
-			draw_string(get_theme_default_font(), Vector2(x + 8, y + 15), "ВОЗДУХ" if v > 0.25 else "МАЛО ВОЗДУХА!", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+			draw_string(get_theme_default_font(), Vector2(x + 8, y + 15), "ВОЗДУХ: лови пузыри" if v > 0.25 else "МАЛО ВОЗДУХА! ЛОВИ ПУЗЫРИ!", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 
 func radio(text: String, t: float = 5.0) -> void:
@@ -708,6 +827,8 @@ func _update_camera(dt: float) -> void:
 		shake_t -= dt
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp * (shake_t / 0.3)
 	cam.look_at(focus + off * 0.4, Vector3.UP)
+	if _snow:
+		_snow.global_position = Vector3(cam.global_position.x, 9.0, -3.0)
 	for r in _rays:
 		(r as MeshInstance3D).rotation.z += sin(Time.get_ticks_msec() * 0.0004 + (r as Node3D).position.x) * 0.0006
 
@@ -721,15 +842,19 @@ func _darkness_tick(dt: float) -> void:
 		want = 0.8
 	darkness = move_toward(darkness, want, dt * 0.8)
 	env.ambient_light_energy = lerpf(0.55, 0.05, darkness)
-	sun.light_energy = lerpf(0.85, 0.05, darkness)
+	sun.light_energy = lerpf(0.75, 0.05, darkness)
 	env.background_color = Color("0a3a5a").lerp(Color("01060c"), darkness)
 	env.fog_light_color = Color("0a4560").lerp(Color("010508"), darkness)
-	fm.set_shader_parameter("caustics", 0.6 * (1.0 - darkness * 0.85))
+	fm.set_shader_parameter("caustics", 0.45 * (1.0 - darkness * 0.85))
+	if backdrop_m:
+		backdrop_m.set_shader_parameter("dark", darkness)
 
 
 # ------------------------------------------------------------------ ВОЗДУХ
 
 func add_air(h: Node, v: float) -> void:
+	if h is Hero and (h as Hero).twin_leader and is_instance_valid((h as Hero).twin_leader):
+		h = (h as Hero).twin_leader
 	if air.has(h):
 		air[h] = minf(100.0, float(air[h]) + v)
 		if v >= 20.0 and v < 100.0:
@@ -746,6 +871,11 @@ func _air_tick(dt: float) -> void:
 			air.erase(h)
 			continue
 		var hh := h as Hero
+		# второй брат Твинс (им управляет компьютер) дышит вместе с братом игрока:
+		# у них общий запас воздуха, и он не задыхается сам по себе
+		if hh.twin_leader and is_instance_valid(hh.twin_leader):
+			air[h] = float(air.get(hh.twin_leader, 100.0))
+			continue
 		if not hh.is_active() or hh.twin_away > 0.0:
 			continue
 		var v: float = float(air[h]) - drain
@@ -763,9 +893,13 @@ func _air_tick(dt: float) -> void:
 				hh.invuln = 0.0
 				hh.take_hit(null, 7.0, Vector3.ZERO, false)
 				Fx.text(self, hh.global_position + Vector3(0, 2.4, 0), "НУЖЕН ВОЗДУХ!", Color("ff8a8a"), 48, 0.8)
-		elif v < 25.0 and _air_warn_t <= 0.0 and not hh.bot:
-			_air_warn_t = 2.5
+		elif v < 30.0 and _air_warn_t <= 0.0 and not hh.bot:
+			_air_warn_t = 6.0
 			Sfx.play("alarm", 0.0, -8.0)
+			Fx.text(self, hh.global_position + Vector3(0, 2.6, 0), "ЛОВИ ПУЗЫРИ!", Color("bff2ff"), 60, 1.2)
+			radio("Мало воздуха! Лови большие пузыри (они поднимаются со дна) или постой у светящейся станции.", 4.0)
+			# пузырь-подсказка появляется рядом, чтобы было видно, что ловить
+			Pickup.spawn(self, "air", Vector3(hh.global_position.x + 2.5 * hh.facing, maxf(0.8, hh.global_position.y), 0), {"life": 20.0})
 
 
 func _vents_tick(dt: float) -> void:
@@ -1347,3 +1481,4 @@ func _smoke_assist(dt: float) -> void:
 				to.x = maxf(to.x, squid_x + 8.0)
 			h.global_position = _push_rocks(to, 0.8)
 			h.vel = Vector3.ZERO
+

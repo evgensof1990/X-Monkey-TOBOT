@@ -592,6 +592,7 @@ const CAR_MODELS := {
 	"tank": "res://assets/models/cars/tank.glb",
 	"train": "res://assets/models/cars/train.glb",
 	"griffon": "res://assets/models/cars/griffon.glb",
+	"ioniq": "res://assets/models/cars/ioniq.glb",
 }
 
 

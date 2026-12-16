@@ -14,7 +14,7 @@ const GAP := 18.0
 const CAR_NAMES := {
 	"tractor": "Трактор", "suv": "Джип", "mini": "Мини", "sport": "Спорткар",
 	"minivan": "Минивэн", "lambo": "Суперкар", "cross": "Кроссовер", "heli": "Вертолёт",
-	"moped": "Мопед", "plane": "Самолёт", "tank": "Танк", "train": "Поезд", "griffon": "Спасатель",
+	"moped": "Мопед", "plane": "Самолёт", "tank": "Танк", "train": "Поезд", "griffon": "Спасатель", "ioniq": "Электрокар",
 }
 
 var cam: Camera3D
@@ -112,7 +112,7 @@ func _hero_view(st: Dictionary, i: int) -> Dictionary:
 	var car := Models.build_car(c, d)
 	var v := {"robot": r, "parts": parts, "car": c, "rotors": car.rotors}
 	if d.get("twins", false):
-		# Тобот Твинс: рядом стоит второй брат (красный) и его внедорожник
+		# Тобот Твинс: рядом стоит второй брат (красный) и его красный мини-купер
 		var d2 := Heroes.data("TR")
 		var r2 := Node3D.new()
 		r.add_child(r2)

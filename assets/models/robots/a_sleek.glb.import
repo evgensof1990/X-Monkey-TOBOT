@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cket2tagt3ynw"
-path="res://.godot/imported/twins_combo.glb-4468cca1431306f1649ea5a05350c6ef.scn"
+uid="uid://ced1coa38p3no"
+path="res://.godot/imported/a_sleek.glb-b8bb3de050c75e0b7813bbd7bac40776.scn"
 
 [deps]
 
-source_file="res://assets/models/giant/twins_combo.glb"
-dest_files=["res://.godot/imported/twins_combo.glb-4468cca1431306f1649ea5a05350c6ef.scn"]
+source_file="res://assets/models/robots/a_sleek.glb"
+dest_files=["res://.godot/imported/a_sleek.glb-b8bb3de050c75e0b7813bbd7bac40776.scn"]
 
 [params]
 

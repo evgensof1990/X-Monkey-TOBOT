@@ -2,7 +2,7 @@ class_name Heroes
 ## Описание героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
 ## primary — основной цвет, secondary — второй, accent — третий, rim — цвет дисков колёс.
 
-const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E", "S", "TW"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E", "S", "A", "TW"]
 
 
 static func data(id: String) -> Dictionary:
@@ -127,15 +127,25 @@ static func data(id: String) -> Dictionary:
 				"desc": "Отважная спасательница. Превращается в жёлтый вертолёт.",
 				"super_desc": "Взлетает вертолётом, ловит злодеев светящимся лассо, поднимает в небо и роняет!",
 			}
+		"A":
+			return {
+				"id": "A", "name": "Тобот A",
+				"primary": Color("1c2f6e"), "secondary": Color("f2f5fa"), "accent": Color("39b8ff"), "dark": Color("121a36"),
+				"glass": Color("9fd0ff"), "eye": Color("5ad8ff"), "rim": Color("c9ced6"),
+				"car": "ioniq", "rig": "a_sleek", "speed": 6.0, "power": 1.05, "hp": 105.0, "size": 1.0,
+				"super_name": "Электро-рывок",
+				"desc": "Электромобиль Hyundai Ioniq 6. Быстрый и бесшумный, бьёт током.",
+				"super_desc": "Заряжается и проносится синей молнией сквозь всех злодеев, а в конце — электро-волна!",
+			}
 		"TW", "TB":
 			# Тобот Твинс: два брата. В меню — карточка «TW», в игре — синий брат TB и красный TR.
 			return {
 				"id": "TB" if id == "TB" else "TW", "name": "Тобот Твинс" if id == "TW" else "Твинс-синий",
 				"primary": Color("1f6ff0"), "secondary": Color("e8f0ff"), "accent": Color("ff3a3a"), "dark": Color("16234a"),
 				"glass": Color("9fd0ff"), "eye": Color("7df0ff"), "rim": Color("c9ced6"),
-				"car": "lambo", "rig": "twin_blue", "speed": 5.8, "power": 1.0, "hp": 100.0, "size": 0.98,
+				"car": "mini", "rig": "twin_blue", "speed": 5.8, "power": 1.0, "hp": 100.0, "size": 0.98,
 				"super_name": "Соединение братьев",
-				"desc": "Два брата-робота! Синий — спорткар, красный — внедорожник. Back / P — сменить брата.",
+				"desc": "Два брата-робота! Оба превращаются в мини-купер: синий и красный. Back / P — сменить брата.",
 				"super_desc": "Братья соединяются в огромного робота и бьют по земле сверхударом!",
 				"twins": true,
 			}
@@ -144,9 +154,9 @@ static func data(id: String) -> Dictionary:
 				"id": "TR", "name": "Твинс-красный",
 				"primary": Color("e8262c"), "secondary": Color("f4f2ee"), "accent": Color("1f6ff0"), "dark": Color("3a1416"),
 				"glass": Color("ffd0c8"), "eye": Color("ffd23a"), "rim": Color("3a3d44"),
-				"car": "suv", "rig": "twin_red", "speed": 5.3, "power": 1.12, "hp": 115.0, "size": 1.04,
+				"car": "mini", "rig": "twin_red", "speed": 5.3, "power": 1.12, "hp": 115.0, "size": 1.04,
 				"super_name": "Соединение братьев",
-				"desc": "Красный брат-силач, превращается во внедорожник.",
+				"desc": "Красный брат-силач, превращается в красный мини-купер.",
 				"super_desc": "Братья соединяются в огромного робота и бьют по земле сверхударом!",
 				"twins": true,
 			}

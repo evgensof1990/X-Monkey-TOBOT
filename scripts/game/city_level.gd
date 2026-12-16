@@ -109,18 +109,22 @@ func _ready() -> void:
 # ------------------------------------------------------------------ МИР
 
 func _env() -> void:
-	var env := Stage.make_env(Color("8ab8e8"), Color("c8d8f0"), 0.5, Color("3a7ad8"), Color("bfe0ff"))
+	# «взрослый» город: дымка, приглушённые цвета, тёплое низкое солнце
+	var env := Stage.make_env(Color("8a9098"), Color("b8c0c8"), 0.5, Color("5a7ea8"), Color("d2d4cc"))
 	env.background_mode = Environment.BG_SKY
 	env.fog_enabled = true
-	env.fog_light_color = Color("bcd8f0")
-	env.fog_density = 0.0025
-	env.fog_sky_affect = 0.3
+	env.fog_light_color = Color("c2c6c4")
+	env.fog_density = 0.0055
+	env.fog_sky_affect = 0.5
 	env.glow_intensity = 0.4
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.82
+	env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := Stage.make_sun(self, Vector3(deg_to_rad(-55), deg_to_rad(-30), 0), 1.35, Color("fff0d8"))
-	sun.light_energy = 1.15
+	var sun := Stage.make_sun(self, Vector3(deg_to_rad(-48), deg_to_rad(-30), 0), 1.35, Color("ffe2bc"))
+	sun.light_energy = 1.25
 	sun.directional_shadow_max_distance = 60.0
 
 

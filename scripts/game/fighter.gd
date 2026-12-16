@@ -212,7 +212,8 @@ func _integrate(dt: float) -> void:
 		position.y = 0.0
 		if vel.y < 0.0:
 			vel.y = 0.0
-	position.z = clampf(position.z, -Stage.PLAY_Z, Stage.PLAY_Z)
+	if not level or not level.get("free_z"):
+		position.z = clampf(position.z, -Stage.PLAY_Z, Stage.PLAY_Z)
 	if level:
 		level.clamp_fighter(self)
 

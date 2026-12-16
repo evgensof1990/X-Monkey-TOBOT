@@ -80,3 +80,24 @@
 * `laser_shot.glb` — "Laser shot" (https://sketchfab.com/3d-models/laser-shot-88b5122e0f814112b0998eb265f48e7e) by photon (that one larry), CC BY 4.0.
 * `laser_barrier.glb` — "Futuristic Sci-fi Laser Barrier" (https://sketchfab.com/3d-models/futuristic-sci-fi-laser-barrier-cc22080d871f4dd5b1c16d4228e25a37) by Charles Smith (Blitz Mobile Apps), CC BY 4.0.
 * `saber.glb` — "Orange Arming Sword Lightsaber" (https://sketchfab.com/3d-models/orange-arming-sword-lightsaber-1600bafb479f49f7bf16165e2c54c1b6) by Stygian Emperor, CC BY-NC-SA 4.0 — только некоммерческое использование, упрощена.
+
+## Раунды 6–7, Тобот Твинс и большой робот (версия 12)
+
+Модели подобрал и прислал автор игры; для игры они уменьшены (меньше треугольников, текстуры до 512–1024 px),
+повёрнуты и выровнены по размеру. Там, где у модели не было скелета или движений, в Blender добавлены
+простой скелет и движения (кайдзю, рыбы). Движения роботов перенесены с X-12 Mech на скелеты новых моделей.
+
+* `city/kaiju.glb` (Громозавр, босс раунда 6) — "KAIJU MONSTER MODEL - FIRE VERSION [MESHY 6]" by Ethan Cox (https://sketchfab.com/EthanfromEngland), CC BY 4.0. Добавлены скелет и движения: покой, ходьба, рёв, удар.
+* `sea/ancient_fish.glb` (Древний Глубинный Царь, босс раунда 7) — "Sea_monster (Shark) concept" by Requital (https://sketchfab.com/requital_0111), CC BY 4.0. Добавлен скелет-цепочка и плавание.
+* `sea/shark.glb` (акулы) — "Otodus megalodon" by Nobilis 2 (https://sketchfab.com/nobilishornet2), CC BY 4.0. Добавлено плавание.
+* `sea/piranha.glb` (мелкие рыбы-слуги босса) — "Groenlandaspis" by eggnot (https://sketchfab.com/eggnot), CC BY 4.0. Добавлено плавание.
+* `sea/moray.glb` (мурены) — "Moray Eel Lion fish" by Eira (https://sketchfab.com/eirav), CC BY 4.0.
+* `sea/ray.glb` (электрические скаты) — "Manta Ray" by s4306270 (https://sketchfab.com/s4306270), CC BY 4.0.
+* `sea/crab.glb` (роботы-крабы) — "Gunslinger Crab Mech v1.2" by Vaportrash (https://sketchfab.com/vaportrash), CC BY 4.0.
+* `sea/dolphin.glb` (дельфины и дельфинята) — "Model 61A - Bottlenose Dolphin" by DigitalLife3D (https://sketchfab.com/DigitalLife3D), лицензия CC BY-NC 4.0 (http://creativecommons.org/licenses/by-nc/4.0/) — только некоммерческое использование.
+* `sea/sub.glb` (подлодки героев, подкрашиваются в цвет героя) — "Submarine - Sword" by Vincent Decc (https://sketchfab.com/VincentDecc), CC BY 4.0.
+* `sea/coral.glb` (коралловые рифы) — "Aurora Reef - coral" by Brian Trepanier (https://sketchfab.com/CMBC), CC BY 4.0.
+* `vehicles/rover.glb` (роверы) — "Mars Rover 2" by Lezalit (https://sketchfab.com/Lezalit), CC BY 4.0.
+* `robots/twin.glb` (братья Тобот Твинс, синий и красный) — "Battle Mech - Low Poly Game Asset | Nilo AI" by NiloJoe (https://sketchfab.com/NiloJoe), CC BY 4.0.
+* `giant/giant_mech.glb` (большой робот интеграции) — "Biped robot" by Willy Decarpentrie (https://sketchfab.com/skudgee), CC BY 4.0. Убрана подставка.
+* `giant/twins_combo.glb` (соединённые братья Твинс) — "Robot Police Unit (animated)" by Jungle Jim (https://sketchfab.com/jungle_jim), CC BY 4.0.

@@ -1,0 +1,157 @@
+[
+ {
+  "src": "otodus_megalodon.glb",
+  "out": "sea/shark.glb",
+  "rot": [
+   0,
+   0,
+   90
+  ],
+  "fit": [
+   "len",
+   3.0
+  ],
+  "chain": {
+   "n": 5,
+   "amp": 0.5,
+   "stiff": 0.35
+  },
+  "tex": 1024
+ },
+ {
+  "src": "sea_monster_shark_concept.glb",
+  "out": "sea/ancient_fish.glb",
+  "rot": [
+   0,
+   0,
+   90
+  ],
+  "fit": [
+   "len",
+   9.0
+  ],
+  "tris": 16000,
+  "chain": {
+   "n": 6,
+   "amp": 0.4,
+   "stiff": 0.3,
+   "frames": 48
+  }
+ },
+ {
+  "src": "groenlandaspis.glb",
+  "out": "sea/piranha.glb",
+  "rot": [
+   0,
+   0,
+   -90
+  ],
+  "fit": [
+   "len",
+   1.0
+  ],
+  "chain": {
+   "n": 3,
+   "amp": 0.6,
+   "stiff": 0.45,
+   "frames": 18
+  },
+  "tex": 512
+ },
+ {
+  "src": "moray_eel_lion_fish.glb",
+  "out": "sea/moray.glb",
+  "rot": [
+   0,
+   0,
+   -90
+  ],
+  "fit": [
+   "len",
+   3.2
+  ],
+  "tris": 10000,
+  "tex": 1024
+ },
+ {
+  "src": "gunslinger_crab_mech_v1.2.glb",
+  "out": "sea/crab.glb",
+  "rot": [
+   0,
+   0,
+   90
+  ],
+  "fit": [
+   "w",
+   1.9
+  ],
+  "origin": "bottom",
+  "tris": 12000,
+  "tex": 1024
+ },
+ {
+  "src": "model_61a_-_bottlenose_dolphin.glb",
+  "out": "sea/dolphin.glb",
+  "rot": [
+   0,
+   0,
+   90
+  ],
+  "fit": [
+   "len",
+   4.0
+  ],
+  "tris": 9000,
+  "tex": 1024
+ },
+ {
+  "src": "manta_ray.glb",
+  "out": "sea/ray.glb",
+  "rot": [
+   0,
+   0,
+   90
+  ],
+  "fit": [
+   "len",
+   2.6
+  ],
+  "tex": 512
+ },
+ {
+  "src": "submarine_-_sword.glb",
+  "out": "sea/sub.glb",
+  "rot": [
+   0,
+   0,
+   -90
+  ],
+  "fit": [
+   "len",
+   2.9
+  ],
+  "tex": 1024
+ },
+ {
+  "src": "aurora_reef_-_coral.glb",
+  "out": "sea/coral.glb",
+  "fit": [
+   "w",
+   3.0
+  ],
+  "origin": "bottom",
+  "tris": 12000,
+  "tex": 1024
+ },
+ {
+  "src": "mars_rover_2.glb",
+  "out": "vehicles/rover.glb",
+  "fit": [
+   "len",
+   2.6
+  ],
+  "origin": "bottom",
+  "tris": 15000,
+  "tex": 1024
+ }
+]

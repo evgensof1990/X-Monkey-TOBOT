@@ -27,7 +27,16 @@ const KINDS := {
 	"snow": {"hp": 38.0, "speed": 4.6, "dmg": 8.0, "reach": 1.3, "windup": 0.4, "size": 0.92, "points": 150, "dodge": 0.35, "leap": 0.0},
 	"frost": {"hp": 60.0, "speed": 3.4, "dmg": 9.0, "reach": 1.4, "windup": 0.5, "size": 1.0, "points": 300, "dodge": 0.2, "leap": 0.0},
 	"yeti": {"hp": 175.0, "speed": 2.6, "dmg": 16.0, "reach": 1.9, "windup": 0.7, "size": 1.6, "points": 600, "dodge": 0.0, "leap": 0.0},
+	# Раунд 6, город: робо-бандиты (бьют кулаками), бандиты-стрелки и грабители банка,
+	# мини-монстры кайдзю. Побеждённые роботы рассыпаются на детальки.
+	"bandit": {"hp": 46.0, "speed": 4.2, "dmg": 8.0, "reach": 1.35, "windup": 0.45, "size": 0.95, "points": 200, "dodge": 0.25, "leap": 0.2},
+	"gunbot": {"hp": 52.0, "speed": 3.4, "dmg": 6.0, "reach": 1.3, "windup": 0.5, "size": 1.0, "points": 250, "dodge": 0.2, "leap": 0.0},
+	"robber": {"hp": 70.0, "speed": 4.6, "dmg": 9.0, "reach": 1.4, "windup": 0.45, "size": 1.0, "points": 400, "dodge": 0.3, "leap": 0.2},
+	"minimon": {"hp": 40.0, "speed": 4.6, "dmg": 8.0, "reach": 1.3, "windup": 0.4, "size": 0.85, "points": 150, "dodge": 0.2, "leap": 0.5},
 }
+
+## Злодеи-роботы: при победе рассыпаются на детальки.
+const ROBOTS := ["bandit", "gunbot", "robber"]
 
 var kind := "small"
 var speed := 3.4
@@ -121,6 +130,10 @@ const RIGS := {
 	"frost": {"rig": "m_macaque", "frost": 0.7, "frost_color": Color(0.62, 0.84, 1.0), "glow": Color(0.2, 0.55, 1.0), "glow_energy": 0.7},
 	"yeti": {"rig": "m_orangutan", "scale": 1.05, "frost": 0.75, "frost_color": Color(0.92, 0.95, 1.0), "glow": Color(0.3, 0.55, 1.0), "glow_energy": 0.35},
 	"iceboss": {"rig": "m_muscular", "scale": 1.0, "frost": 0.6, "frost_color": Color(0.5, 0.72, 1.0), "glow": Color(0.25, 0.6, 1.0), "glow_energy": 0.45},
+	"bandit": {"rig": "patrol", "primary": Color("5a3a8a")},
+	"gunbot": {"rig": "medic", "primary": Color("8a2a4a")},
+	"robber": {"rig": "d_light", "primary": Color("3a3e48")},
+	"minimon": {"rig": "m_lava", "scale": 0.75, "tint": Color(0.45, 1.25, 0.55), "glow": Color(0.2, 1.0, 0.3)},
 }
 ## Высота моделей со скелетом подобрана под прежние обезьяны (около 1,4 м при size = 1).
 const RIG_SCALE := 0.7
@@ -196,6 +209,11 @@ func _drop_token() -> void:
 
 func on_died() -> void:
 	_drop_token()
+	if level and kind in ROBOTS:
+		Fx.debris(level, chest(), Color("8a8e98"))
+		Fx.spark(level, chest(), Color("7af0ff"), 1.4)
+		Sfx.play("boom", 0.1, -8.0)
+		visible = false
 	if level:
 		level.on_enemy_died(self)
 
@@ -330,6 +348,12 @@ func _think(dt: float) -> void:
 					token_t = 0.0
 					_start_special("iceball")
 					return
+			"gunbot":
+				if dist > 2.5 and dist < 11.0 and level.take_token(self, true):
+					has_token = true
+					token_t = 0.0
+					_start_special("shoot")
+					return
 			"snow":
 				# подкат по льду: разгоняется и проезжает на животе под ноги герою
 				if dist > 2.5 and dist < 6.5 and absf(d.z) < 1.2 and randf() < dt * 1.5 and level.take_token(self):
@@ -362,7 +386,7 @@ func _think(dt: float) -> void:
 
 	# 5. Ближний бой
 	var in_range := absf(d.x) < reach + 0.15 and absf(d.z) < 0.5
-	if kind not in ["bomber", "jet", "lava", "frost"]:
+	if kind not in ["bomber", "jet", "lava", "frost", "gunbot"]:
 		if in_range and attack_cd <= 0.0 and (has_token or level.take_token(self)):
 			has_token = true
 			token_t = 0.0
@@ -371,7 +395,7 @@ func _think(dt: float) -> void:
 
 	# 6. Куда идти: с жетоном — вплотную, без — кружим на дистанции и делаем обманки
 	var want: Vector3
-	if kind in ["bomber", "lava", "frost"]:
+	if kind in ["bomber", "lava", "frost", "gunbot"]:
 		var keep := 6.0
 		want = tp + Vector3(side * keep, 0, sin(anim_t * 0.9 + phase) * 2.0)
 		# метатели держат дистанцию, но не уходят за край экрана (иначе до них не дотянуться)
@@ -462,6 +486,19 @@ func _special(dt: float) -> void:
 					Sfx.play("whoosh", 0.2, -4.0)
 			if t > 0.9:
 				_finish_special()
+		"shoot":
+			# бандит-стрелок: прицелился (красная точка) — и три выстрела из бластера
+			if t < 0.05:
+				Fx.text(level, chest() + Vector3(0, 1.0, 0), "!", Color("ff4a4a"), 72, 0.4)
+			for k in 3:
+				var at := 0.55 + k * 0.18
+				if t >= at and t - get_physics_process_delta_time() < at and target and is_instance_valid(target):
+					var from := chest() + Vector3(facing * 0.5, 0.1, 0)
+					var to: Vector3 = target.chest() + target.vel * 0.15
+					Shot.fire(level, from, to - from, {"kind": "bolt", "team": 1, "dmg": dmg, "speed": 15.0, "col": Color("ff3a3a"), "owner": self, "life": 1.2})
+					Sfx.play("blaster", 0.1, -8.0)
+			if t > 1.2:
+				_finish_special()
 		"slide":
 			if t < 0.35:
 				vel = Vector3.ZERO
@@ -549,7 +586,7 @@ func pose_name() -> String:
 			return "idle"
 		S.SPECIAL:
 			match move:
-				"throw", "boomerang", "lavaball", "iceball":
+				"throw", "boomerang", "lavaball", "iceball", "shoot":
 					return "windup" if state_t < (0.3 if move == "boomerang" else 0.45) else "throw"
 				"pound":
 					return "windup" if state_t < 0.8 else "slam"

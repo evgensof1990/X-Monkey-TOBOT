@@ -25,6 +25,14 @@ const SCENES := {
 	"b_tank": "res://assets/models/robots/b_tank.glb",
 	"r_train": "res://assets/models/robots/r_train.glb",
 	"cowgirl": "res://assets/models/robots/cowgirl.glb",
+	# Тобот Твинс: братья-близнецы — один и тот же робот (Battle Mech, Nilo AI) в синем и красном
+	"twin_blue": "res://assets/models/robots/twin.glb",
+	"twin_red": "res://assets/models/robots/twin.glb",
+	# Большой тобот (интеграция). Пока своей модели нет — детальный робот X-12 в цветах команды.
+	# Когда появится assets/models/giant/giant_mech.glb (со скелетом и клипами Mixamo:
+	# idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer) — он подхватится сам.
+	"giant": "res://assets/models/giant/giant_mech.glb",
+	"twins_combo": "res://assets/models/giant/twins_combo.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
 	"m_chimp": "res://assets/models/monkeys/chimp.glb",
 	"m_simio": "res://assets/models/monkeys/simio.glb",
@@ -35,9 +43,11 @@ const SCENES := {
 	"m_lava": "res://assets/models/monkeys/lava_monster.glb",
 }
 ## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
-const WHITE_TINT := {"pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
+## Порог «цветности» текстуры, с которого деталь перекрашивается (для блёклых моделей ниже).
+const SAT := {"twin_blue": [0.05, 0.16], "twin_red": [0.05, 0.16]}
+const WHITE_TINT := {"twin_blue": 0.5, "twin_red": 0.5, "twins_combo": 0.8, "pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
 ## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
-const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3}
+const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3, "twin_blue": 0.35, "twin_red": 0.35}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -97,8 +107,8 @@ func _setup(d: Dictionary) -> void:
 	inst.scale = Vector3.ONE * MODEL_SCALE * float(d.get("scale", 1.0))
 	ap = inst.find_child("AnimationPlayer", true, false)
 	sk = inst.find_child("Skeleton3D", true, false)
-	if not _fixed.has(key):
-		_fixed[key] = true
+	if not _fixed.has(SCENES[key]):
+		_fixed[SCENES[key]] = true
 		_fix_clips()
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_recolor(inst, d)
@@ -168,6 +178,9 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 				sm.set_shader_parameter("white_tint", (d.primary as Color).lerp(Color.WHITE, 0.45))
 				sm.set_shader_parameter("white_amount", float(WHITE_TINT.get(key, 0.0)))
 				sm.set_shader_parameter("lum_ref", float(LUM_REF.get(key, -1.0)))
+				if SAT.has(key):
+					sm.set_shader_parameter("sat_lo", float(SAT[key][0]))
+					sm.set_shader_parameter("sat_hi", float(SAT[key][1]))
 				_recolor_cache[ck] = sm
 			m.set_surface_override_material(i, _recolor_cache[ck])
 

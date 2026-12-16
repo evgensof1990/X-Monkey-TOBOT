@@ -2,7 +2,7 @@ class_name Heroes
 ## Описание героев. Чтобы поменять скорость, силу или цвета — правьте здесь.
 ## primary — основной цвет, secondary — второй, accent — третий, rim — цвет дисков колёс.
 
-const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E", "S"]
+const ORDER := ["T", "X", "D", "Y", "Z", "Pi", "W", "H", "P", "L", "B", "E", "S", "TW"]
 
 
 static func data(id: String) -> Dictionary:
@@ -126,6 +126,29 @@ static func data(id: String) -> Dictionary:
 				"super_name": "Спасательное лассо",
 				"desc": "Отважная спасательница. Превращается в жёлтый вертолёт.",
 				"super_desc": "Взлетает вертолётом, ловит злодеев светящимся лассо, поднимает в небо и роняет!",
+			}
+		"TW", "TB":
+			# Тобот Твинс: два брата. В меню — карточка «TW», в игре — синий брат TB и красный TR.
+			return {
+				"id": "TB" if id == "TB" else "TW", "name": "Тобот Твинс" if id == "TW" else "Твинс-синий",
+				"primary": Color("1f6ff0"), "secondary": Color("e8f0ff"), "accent": Color("ff3a3a"), "dark": Color("16234a"),
+				"glass": Color("9fd0ff"), "eye": Color("7df0ff"), "rim": Color("c9ced6"),
+				"car": "lambo", "rig": "twin_blue", "speed": 5.8, "power": 1.0, "hp": 100.0, "size": 0.98,
+				"super_name": "Соединение братьев",
+				"desc": "Два брата-робота! Синий — спорткар, красный — внедорожник. Back / P — сменить брата.",
+				"super_desc": "Братья соединяются в огромного робота и бьют по земле сверхударом!",
+				"twins": true,
+			}
+		"TR":
+			return {
+				"id": "TR", "name": "Твинс-красный",
+				"primary": Color("e8262c"), "secondary": Color("f4f2ee"), "accent": Color("1f6ff0"), "dark": Color("3a1416"),
+				"glass": Color("ffd0c8"), "eye": Color("ffd23a"), "rim": Color("3a3d44"),
+				"car": "suv", "rig": "twin_red", "speed": 5.3, "power": 1.12, "hp": 115.0, "size": 1.04,
+				"super_name": "Соединение братьев",
+				"desc": "Красный брат-силач, превращается во внедорожник.",
+				"super_desc": "Братья соединяются в огромного робота и бьют по земле сверхударом!",
+				"twins": true,
 			}
 		_:
 			return {

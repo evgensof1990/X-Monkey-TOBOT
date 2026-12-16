@@ -197,6 +197,30 @@ static func torus(parent: Node3D, r_in: float, r_out: float, pos: Vector3, m: Ma
 	return mi
 
 
+static var _glb_cache := {}
+
+
+## Готовая модель из .glb: ставим в parent и запускаем её первое движение по кругу
+## (с разной фазой, чтобы стая рыб не махала хвостами в такт). Нет файла — null.
+static func glb(parent: Node3D, path: String, anim_speed: float = 1.0, anim: String = "") -> Node3D:
+	if not ResourceLoader.exists(path):
+		return null
+	if not _glb_cache.has(path):
+		_glb_cache[path] = load(path)
+	var inst: Node3D = (_glb_cache[path] as PackedScene).instantiate()
+	parent.add_child(inst)
+	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.get_animation_list().size() > 0:
+		var n: StringName = ap.get_animation_list()[0]
+		if anim != "" and ap.has_animation(anim):
+			n = anim
+		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		ap.play(n)
+		ap.speed_scale = anim_speed
+		ap.seek(randf() * ap.current_animation_length, true)
+	return inst
+
+
 static func pivot(parent: Node3D, pos: Vector3, pname: String = "") -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
@@ -1267,6 +1291,41 @@ static func build_walker(root: Node3D) -> Dictionary:
 		sph(fore, 0.08, Vector3(0, -0.1, 1.16), glow(Color("ff5030"), 3.0))
 		parts["arm_l" if side < 0 else "arm_r"] = arm
 		parts["fore_l" if side < 0 else "fore_r"] = fore
+	# --- детали: поршни на ногах, бронепластины с заклёпками, фары, антенны,
+	# камеры по бокам, выхлопные трубы (их анимирует WalkerMech)
+	var steel := mat(Color("a0a4ac"), 0.9, 0.25)
+	for side in [-1, 1]:
+		var leg: Node3D = parts["leg_l" if side < 0 else "leg_r"]
+		cyl(leg, 0.06, 0.6, Vector3(0.18 * side, -0.35, -0.1), steel, Vector3(-0.3, 0, 0))
+		cyl(leg, 0.09, 0.25, Vector3(0.18 * side, -0.15, -0.05), md, Vector3(-0.3, 0, 0))
+		var shin: Node3D = parts["shin_l" if side < 0 else "shin_r"]
+		for k in 3:
+			box(shin, Vector3(0.1, 0.06, 0.16), Vector3(-0.15 + k * 0.15, -0.7, 0.36), md)
+		sph(shin, 0.04, Vector3(0.14 * side, -0.25, 0.06), steel)
+	for sx in [-1, 1]:
+		for sy in [0, 1]:
+			sph(torso, 0.035, Vector3(0.6 * sx, 0.2 + sy * 0.45, 0.56), steel)
+		box(torso, Vector3(0.05, 0.55, 0.9), Vector3(0.66 * sx, 0.4, 0), mat(Color("5a6050"), 0.7, 0.35))
+		# фары
+		sph(torso, 0.08, Vector3(0.42 * sx, 0.55, 0.56), glow(Color("fff2c0"), 3.0))
+	var lights: Array = []
+	var ants: Array = []
+	for sx in [-1, 1]:
+		var ant := pivot(torso, Vector3(0.45 * sx, 0.8, -0.4))
+		cyl(ant, 0.02, 0.9, Vector3(0, 0.45, 0), steel)
+		lights.append(sph(ant, 0.05, Vector3(0, 0.92, 0), glow(Color("ff3a3a") if sx < 0 else Color("4aff6a"), 3.0)))
+		ants.append(ant)
+		# выхлоп сзади
+		cyl(torso, 0.08, 0.5, Vector3(0.35 * sx, 0.85, -0.5), md)
+	var cams: Array = []
+	for sx in [-1, 1]:
+		var cam := pivot(torso, Vector3(0.7 * sx, 0.75, 0.2))
+		box(cam, Vector3(0.14, 0.14, 0.24), Vector3.ZERO, mm)
+		sph(cam, 0.045, Vector3(0, 0, 0.13), glow(Color("ff5030"), 3.0))
+		cams.append(cam)
+	parts.walker_lights = lights
+	parts.walker_ants = ants
+	parts.walker_cams = cams
 	return parts
 
 

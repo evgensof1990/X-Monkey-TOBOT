@@ -100,4 +100,5 @@
 * `vehicles/rover.glb` (роверы) — "Mars Rover 2" by Lezalit (https://sketchfab.com/Lezalit), CC BY 4.0.
 * `robots/twin.glb` (братья Тобот Твинс, синий и красный) — "Battle Mech - Low Poly Game Asset | Nilo AI" by NiloJoe (https://sketchfab.com/NiloJoe), CC BY 4.0.
 * `giant/giant_mech.glb` (большой робот интеграции) — "Biped robot" by Willy Decarpentrie (https://sketchfab.com/skudgee), CC BY 4.0. Убрана подставка.
-* `giant/twins_combo.glb` (соединённые братья Твинс) — "Robot Police Unit (animated)" by Jungle Jim (https://sketchfab.com/jungle_jim), CC BY 4.0.
+* `robots/a_sleek.glb` (Тобот A) — "Robot Police Unit (animated)" by Jungle Jim (https://sketchfab.com/jungle_jim), CC BY 4.0. Перекрашивается в сине-белый в игре. (Соединённые братья Твинс теперь — большой вариант модели братьев `robots/twin.glb`.)
+* `cars/ioniq.glb` (машина Тобота A) — "Hyundai Ioniq 6" by Car2022 (https://sketchfab.com/Car2022), CC BY 4.0. Упрощена с 1,5 млн до 40 тыс. треугольников, кузов перекрашивается.

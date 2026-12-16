@@ -630,6 +630,8 @@ func pose_name() -> String:
 					return "blow"
 				"W":
 					return "cheer" if state_t > 0.2 else "crouch"
+				"A":
+					return "crouch" if state_t < 0.3 else ("run" if state_t < 0.85 else "punch2")
 				"H":
 					return "jump" if state_t < 1.5 else "fall"
 				"P", "L", "E", "S":
@@ -744,6 +746,8 @@ func _super_tick(dt: float) -> void:
 			_super_e(dt)
 		"S":
 			_super_s(dt)
+		"A":
+			_super_a(dt)
 		_:
 			_super_y(dt)
 
@@ -991,6 +995,40 @@ func _super_w(_dt: float) -> void:
 			if k == 2 and n > 0:
 				Fx.text(level, global_position + Vector3(0, 3.0, 0), "РАЗРЯД!", Color("7af0ff"), 96)
 	if t > 1.5:
+		_end_super()
+
+
+## A: «Электро-рывок» — заряд, рывок синей молнией сквозь злодеев и электро-волна в конце.
+func _super_a(dt: float) -> void:
+	var t := state_t
+	var blue := Color("39b8ff")
+	if t < 0.3:
+		vel = Vector3.ZERO
+		if int(t * 30) % 2 == 0:
+			Fx.spark(level, chest() + Vector3(randf_range(-0.5, 0.5), randf_range(-0.3, 0.6), 0.2), blue, 0.4)
+		if t < dt * 1.5:
+			Sfx.play("energy", 0.1)
+	elif t < 0.85:
+		if not super_hits.has("dash"):
+			super_hits["dash"] = true
+			Sfx.play("whoosh", 0.0)
+			Sfx.play("zap", 0.1, -4.0)
+		vel = Vector3(facing * 17.0, 0.0, 0.0)
+		Fx.afterimage(level, global_position, blue, 1.9 * size)
+		for e in level.enemies_in_radius(global_position, 1.8):
+			_super_hit(e, "dash", 26.0 * power(), Vector3(facing * 6.0, 7.0, 0), true)
+	elif t < 1.3:
+		vel = Vector3.ZERO
+		if not super_hits.has("wave"):
+			super_hits["wave"] = true
+			Sfx.play("boom", 0.1, -4.0)
+			level.shake(0.3)
+			for i in 3:
+				Fx.ring(level, global_position + Vector3(0, 0.3, 0), blue, 1.5 + i * 1.5, 0.3 + i * 0.08)
+			for e in level.enemies_in_radius(global_position, 4.5):
+				_super_hit(e, "wave", 18.0 * power(), Vector3(sign(e.global_position.x - global_position.x + 0.01) * 8.0, 6.0, 0), true)
+			Fx.text(level, global_position + Vector3(0, 3.0, 0), "ЭЛЕКТРО-РЫВОК!", blue, 90)
+	else:
 		_end_super()
 
 

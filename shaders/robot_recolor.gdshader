@@ -17,6 +17,12 @@ uniform float white_amount = 0.0;
 uniform float lum_ref = -1.0;  // яркость, которая станет «чистым» цветом; <0 — авто
 uniform float sat_lo = 0.18;
 uniform float sat_hi = 0.42;
+// «Градиент»: тёмные места текстуры -> grad_dark, светлые -> grad_light (для чёрных моделей)
+uniform float grad_amount = 0.0;
+uniform vec3 grad_dark : source_color = vec3(0.05, 0.1, 0.3);
+uniform vec3 grad_light : source_color = vec3(1.0);
+uniform float grad_lo = 0.12;
+uniform float grad_hi = 0.4;
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -33,6 +39,11 @@ void fragment() {
 	vec3 res = mix(c, painted, k);
 	float w = (1.0 - k) * smoothstep(0.35, 0.8, l) * white_amount;
 	res = mix(res, res * white_tint, w);
+	if (grad_amount > 0.0) {
+		float g = smoothstep(grad_lo, grad_hi, l);
+		vec3 gc = mix(grad_dark * (0.55 + l * 2.5), grad_light * (0.6 + l * 0.6), g);
+		res = mix(res, gc, grad_amount);
+	}
 	ALBEDO = res;
 	if (use_mr) {
 		vec4 mr = texture(mr_tex, UV);

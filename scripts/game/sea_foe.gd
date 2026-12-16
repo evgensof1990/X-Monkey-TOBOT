@@ -155,17 +155,11 @@ func _build(inner: Node3D) -> Dictionary:
 			Models.sph(inner, 0.08, Vector3(0.6, 0.15, 0.25), Models.glow(Color("ffffff"), 1.5))
 			Models.sph(inner, 0.08, Vector3(0.6, 0.15, -0.25), Models.glow(Color("ffffff"), 1.5))
 		"jelly":
-			_glow_mat = Models.glow(Color("ff8ad8"), 1.4)
-			_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_glow_mat.albedo_color = Color(1.0, 0.55, 0.85, 0.55)
-			_bell = Models.pivot(inner, Vector3.ZERO, "bell")
-			Models.sph(_bell, 0.6, Vector3(0, 0.1, 0), _glow_mat, Vector3(1, 0.75, 1))
-			Models.sph(_bell, 0.3, Vector3(0, 0.05, 0), Models.glow(Color("ffd0f0"), 2.0))
-			for i in 6:
-				var a := i * TAU / 6.0
-				var t := Models.pivot(inner, Vector3(cos(a) * 0.35, -0.2, sin(a) * 0.35))
-				Models.cyl(t, 0.03, 1.2, Vector3(0, -0.6, 0), _glow_mat)
-				_tent.append(t)
+			# полупрозрачная медуза: «дышащий» купол, светящиеся лепестки, колышущиеся щупальца
+			var cols := [Color("ff7ad0"), Color("a08aff"), Color("6ae0ff"), Color("ffa86a")]
+			var jc: Color = cols[absi(int(position.x * 7.0 + position.y)) % cols.size()]
+			var j := SeaArt.jelly(inner, jc)
+			_bell = j.bell
 		"crab":
 			var shell := Models.mat(Color("d8542a"), 0.6, 0.35)
 			var steel := Models.mat(Color("6a6e78"), 0.85, 0.3)
@@ -507,6 +501,21 @@ func _visuals(dt: float) -> void:
 		RoverModel.animate(rover, dt, vel.x * facing, look)
 		if absf(vel.x) > 0.2:
 			facing = 1 if vel.x > 0 else -1
+	if kind == "crab":
+		# краб поворачивается к герою (или туда, куда идёт) и шагает ногами
+		var tg: Fighter = level.nearest_hero(self) if level else null
+		if absf(vel.x) > 0.3:
+			facing = 1 if vel.x > 0 else -1
+		elif tg:
+			facing = 1 if tg.global_position.x > global_position.x else -1
+		if _model_glb:
+			var ap := _model_glb.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap:
+				var want := "walk" if absf(vel.x) > 0.25 else "idle"
+				if ap.has_animation(want) and ap.current_animation != want:
+					ap.get_animation(want).loop_mode = Animation.LOOP_LINEAR
+					ap.play(want, 0.2)
+				ap.speed_scale = clampf(absf(vel.x) * 0.8, 0.8, 2.2) if want == "walk" else 1.0
 	if kind in ["shark", "piranha", "moray", "ray", "crab", "rover"]:
 		model.rotation.y = lerp_angle(model.rotation.y, 0.0 if facing > 0 else PI, minf(1.0, dt * 8.0))
 	var t := anim_t
@@ -520,10 +529,9 @@ func _visuals(dt: float) -> void:
 			for i in _fins.size():
 				(_fins[i] as Node3D).rotation.x = sin(t * 3.0) * 0.35 * (1 if i == 0 else -1)
 		"jelly":
-			var pulse := 1.0 + sin(t * 3.0 + phase) * 0.12
-			_bell.scale = Vector3(pulse, 2.0 - pulse, pulse)
-			for i in _tent.size():
-				(_tent[i] as Node3D).rotation.z = sin(t * 2.0 + i) * 0.3
+			# пульсирует сам шейдер; тут — лёгкий наклон по ходу движения
+			_bell.rotation.z = lerpf(_bell.rotation.z, -vel.x * 0.25 + sin(t * 0.7 + phase) * 0.08, minf(1.0, dt * 3.0))
+			_bell.rotation.x = sin(t * 0.5 + phase) * 0.1
 		"crab":
 			for i in _legs.size():
 				(_legs[i] as Node3D).rotation.z = sin(t * 12.0 * absf(vel.x) * 0.3 + i * 1.3) * 0.4

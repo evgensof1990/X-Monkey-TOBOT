@@ -6,7 +6,7 @@ extends Node3D
 
 const CAR_SPEED := 6.5
 const CAR_KINDS := ["minivan", "mini", "cross", "suv", "sport", "lambo"]
-const CAR_COLORS := [Color("f2f2f2"), Color("3a7ad8"), Color("e8c23a"), Color("4ab86a"), Color("d85a3a"), Color("8a8e98"), Color("6a4ad8")]
+const CAR_COLORS := [Color("e8e8e4"), Color("1e2024"), Color("9aa0a6"), Color("24365a"), Color("6a1e22"), Color("2a4a36"), Color("e0b020"), Color("b8ad96")]
 const PED_RIGS := ["patrol", "medic", "d_light", "pi_warrior"]
 const PED_COLORS := [Color("8ad8ff"), Color("ffb0d8"), Color("b8ff8a"), Color("ffe08a"), Color("c8a8ff")]
 

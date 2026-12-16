@@ -149,6 +149,9 @@ func _orient() -> void:
 
 func _physics_process(dt: float) -> void:
 	_t += dt
+	# стрелок мог погибнуть, пока снаряд летит
+	if owner_n != null and not is_instance_valid(owner_n):
+		owner_n = null
 	life -= dt
 	if life <= 0.0:
 		if blast > 0.0:

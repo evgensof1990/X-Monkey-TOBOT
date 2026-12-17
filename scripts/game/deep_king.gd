@@ -40,6 +40,7 @@ var _hit_cd := 0.0
 var _away_t := -1.0
 var _stage_hp := 1.0           # здоровье в начале фазы (для контрольной точки)
 var _anim: AnimationPlayer = null
+var _lamp: Node3D = null
 
 
 func setup(_k: String) -> void:
@@ -145,7 +146,7 @@ func _build(inner: Node3D) -> Dictionary:
 			for i in 3:
 				var g := Models.box(inner, Vector3(0.06, 1.1 - i * 0.15, 0.04), Vector3(2.0 + i * 0.32, 0.05, 1.35 * s), _gill_mat, Vector3(0, 0, 0.18))
 				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_lantern(Vector3(HEAD * 0.6, 1.1, 0), Vector3(HEAD + 1.3, 1.6, 0))
+		_attach_lure(inst)
 		return {}
 	var skin := Models.mat(Color("1f4a5a"), 0.25, 0.45)
 	var belly := Models.mat(Color("8ab8a8"), 0.1, 0.6)
@@ -199,68 +200,87 @@ func _build(inner: Node3D) -> Dictionary:
 
 # ------------------------------------------------------------------ ПОПАДАНИЯ
 
-## Фонарь-приманка на удильнике: гибкий стебель из головы, на конце висит
-## настоящий фонарь — крышка с крюком, стеклянный корпус с рёбрами, дно.
-## Ядро внутри краснеет перед атакой.
-func _lantern(from: Vector3, to: Vector3) -> void:
-	var stalk := Models.mat(Color("8aa39a"), 0.2, 0.5)
+## Удильник с фонариком, как у глубоководного удильщика: растёт со лба,
+## изгибается вперёд, на конце на крючке качается маленький фонарь.
+## Всё прикреплено к кости головы — двигается вместе с рыбой.
+func _attach_lure(inst: Node3D) -> void:
+	var sk := inst.find_child("Skeleton3D", true, false) as Skeleton3D
+	var holder: Node3D = _glow_node
+	var base_t := Transform3D.IDENTITY
+	if sk and sk.find_bone("b0") >= 0:
+		var att := BoneAttachment3D.new()
+		att.bone_name = "b0"
+		sk.add_child(att)
+		var anchor := Node3D.new()
+		anchor.transform = sk.get_bone_global_rest(sk.find_bone("b0")).affine_inverse()
+		att.add_child(anchor)
+		holder = anchor
+	else:
+		# без скелета — в координатах модели
+		holder = Node3D.new()
+		inst.add_child(holder)
+	# координаты — в единицах модели рыбы (нос у x≈4.4, макушка y≈0.9)
+	_lantern(holder, Vector3(3.3, 0.35, 0), Vector3(5.0, 0.95, 0))
+
+
+func _lantern(parent: Node3D, from: Vector3, tip: Vector3) -> void:
+	var stalk := Models.mat(Color("7c9a92"), 0.1, 0.5)
 	stalk.emission_enabled = true
-	stalk.emission = Color("3a8a7c")
-	stalk.emission_energy_multiplier = 1.0
-	var metal := Models.mat(Color("b08a3a"), 0.85, 0.3)
+	stalk.emission = Color("2f6e66")
+	stalk.emission_energy_multiplier = 0.8
+	var metal := Models.mat(Color("a8823a"), 0.85, 0.3)
 	metal.emission_enabled = true
-	metal.emission = Color("6a4a10")
-	metal.emission_energy_multiplier = 0.5
-	var ctrl := (from + to) * 0.5 + Vector3(-0.8, 1.9, 0)
-	var top := to + Vector3(0, 1.35, 0)
+	metal.emission = Color("5a3e10")
+	metal.emission_energy_multiplier = 0.4
+	var ctrl := (from + tip) * 0.5 + Vector3(-0.2, 0.9, 0)
 	var prev := from
 	const N := 12
 	for i in range(1, N + 1):
 		var t := float(i) / N
-		var p := from.lerp(ctrl, t).lerp(ctrl.lerp(top, t), t)
+		var p := from.lerp(ctrl, t).lerp(ctrl.lerp(tip, t), t)
 		var seg := p - prev
-		var r := lerpf(0.2, 0.08, t)
-		var c := Models.cyl(_glow_node, r, seg.length() + 0.06, (p + prev) * 0.5, stalk)
-		c.look_at_from_position((p + prev) * 0.5, p, Vector3.FORWARD if absf(seg.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
-		c.rotate_object_local(Vector3.RIGHT, PI / 2)
+		var c := Models.cyl(parent, lerpf(0.13, 0.05, t), seg.length() + 0.03, (p + prev) * 0.5, stalk)
+		# ось цилиндра (Y) — вдоль отрезка; считаем без look_at: узел ещё не в дереве
+		c.basis = Basis(Quaternion(Vector3.UP, seg.normalized()))
+		c.set_meta("glow", true)
 		prev = p
-	# крюк и цепочка
-	Models.torus(_glow_node, 0.07, 0.13, top + Vector3(0, -0.08, 0), metal, Vector3(PI / 2, 0, 0))
-	for i in 2:
-		Models.torus(_glow_node, 0.05, 0.1, top + Vector3(0, -0.28 - i * 0.18, 0), metal, Vector3(PI / 2, 0, PI / 2 * i))
-	# крышка: конус + обод
-	Models.cyl(_glow_node, 0.5, 0.32, to + Vector3(0, 0.78, 0), metal, Vector3.ZERO, 0.12)
-	Models.cyl(_glow_node, 0.54, 0.08, to + Vector3(0, 0.6, 0), metal)
-	# стеклянный корпус
+	# фонарь висит на крючке и качается (точка подвеса — конец удильника)
+	_lamp = Node3D.new()
+	_lamp.position = tip
+	parent.add_child(_lamp)
+	var k := 0.6
+	var parts: Array[MeshInstance3D] = []
+	parts.append(Models.torus(_lamp, 0.05 * k, 0.1 * k, Vector3(0, -0.06 * k, 0), metal, Vector3(PI / 2, 0, 0)))
+	parts.append(Models.cyl(_lamp, 0.02, 0.25 * k, Vector3(0, -0.22 * k, 0), metal))
+	parts.append(Models.cyl(_lamp, 0.5 * k, 0.32 * k, Vector3(0, -0.5 * k, 0), metal, Vector3.ZERO, 0.12 * k))
+	parts.append(Models.cyl(_lamp, 0.54 * k, 0.08 * k, Vector3(0, -0.68 * k, 0), metal))
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(1.0, 0.95, 0.7, 0.35)
+	glass.albedo_color = Color(1.0, 0.95, 0.75, 0.4)
 	glass.emission_enabled = true
 	glass.emission = Color("ffd77a")
-	glass.emission_energy_multiplier = 1.4
-	glass.rim_enabled = true
-	glass.rim = 1.0
+	glass.emission_energy_multiplier = 2.0
 	glass.roughness = 0.05
-	var body := Models.cyl(_glow_node, 0.4, 1.05, to, glass, Vector3.ZERO, 0.44)
+	var body := Models.cyl(_lamp, 0.4 * k, 1.05 * k, Vector3(0, -1.28 * k, 0), glass, Vector3.ZERO, 0.44 * k)
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# рёбра каркаса
-	for i in 6:
-		var a := i * TAU / 6.0
-		Models.box(_glow_node, Vector3(0.06, 1.1, 0.06), to + Vector3(cos(a) * 0.43, 0, sin(a) * 0.43), metal, Vector3(0, -a, 0))
-	Models.torus(_glow_node, 0.38, 0.46, to + Vector3(0, -0.05, 0), metal)
-	# дно с шишечкой
-	Models.cyl(_glow_node, 0.48, 0.1, to + Vector3(0, -0.57, 0), metal)
-	Models.cyl(_glow_node, 0.3, 0.22, to + Vector3(0, -0.72, 0), metal, Vector3.ZERO, 0.42)
-	Models.sph(_glow_node, 0.1, to + Vector3(0, -0.88, 0), metal)
-	# пламя-ядро внутри (краснеет перед атакой)
-	var core := Models.sph(_glow_node, 0.2, to + Vector3(0, -0.05, 0), _eyes_mat, Vector3(1, 1.5, 1))
+	parts.append(body)
+	for i in 4:
+		var a := i * TAU / 4.0 + PI / 4
+		parts.append(Models.box(_lamp, Vector3(0.06 * k, 1.1 * k, 0.06 * k), Vector3(cos(a) * 0.43 * k, -1.28 * k, sin(a) * 0.43 * k), metal, Vector3(0, -a, 0)))
+	parts.append(Models.cyl(_lamp, 0.48 * k, 0.1 * k, Vector3(0, -1.85 * k, 0), metal))
+	parts.append(Models.cyl(_lamp, 0.25 * k, 0.18 * k, Vector3(0, -1.98 * k, 0), metal, Vector3.ZERO, 0.42 * k))
+	# огонёк внутри (краснеет перед атакой)
+	var core := Models.sph(_lamp, 0.2 * k, Vector3(0, -1.3 * k, 0), _eyes_mat, Vector3(1, 1.5, 1))
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parts.append(core)
+	for m in parts:
+		m.set_meta("glow", true)
 	var light := OmniLight3D.new()
 	light.light_color = Color("ffe2a0")
-	light.light_energy = 2.5
-	light.omni_range = 10.0
-	light.position = to
-	_glow_node.add_child(light)
+	light.light_energy = 2.2
+	light.omni_range = 7.0
+	light.position = Vector3(0, -1.3 * k, 0)
+	_lamp.add_child(light)
 
 
 func _ends() -> Array:
@@ -616,13 +636,16 @@ func _visuals(dt: float) -> void:
 		_tail_p.rotation.y = sin(t * (8.0 if act in ["dash", "lunge"] else 2.5)) * 0.35
 	for i in _fins.size():
 		(_fins[i] as Node3D).rotation.x = sin(t * 2.0 + i) * 0.3
+	if _lamp:
+		_lamp.rotation.z = sin(t * 1.7) * 0.22
+		_lamp.rotation.x = sin(t * 1.3 + 1.0) * 0.12
 	if _jaw and act == "":
 		_jaw.rotation.z = -0.08 - sin(t * 1.2) * 0.06
 	# в темноте видны только глаза и фонарик
 	var dark: float = level.get("darkness") if level.get("darkness") != null else 0.0
 	var hidden := stage == 4 and dark > 0.5 and act in ["", "lunge"] and act_t < (2.0 if act == "lunge" else 99.0)
 	for m in _meshes:
-		if not _glow_node.is_ancestor_of(m):
+		if not _glow_node.is_ancestor_of(m) and not m.has_meta("glow"):
 			(m as MeshInstance3D).visible = not hidden
 	if flash_t > 0.0:
 		flash_t -= dt

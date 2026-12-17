@@ -133,6 +133,9 @@ func shoot() -> void:
 		ammo[cur] = int(ammo[cur]) - 1
 	var dir := aim_dir()
 	var from: Vector3 = hero.chest() + dir * 0.7
+	var mz: Vector3 = hero.gun_muzzle()
+	if mz != Vector3.INF:
+		from = mz
 	var wet: bool = bool(level.get("underwater"))
 	var col: Color = d.col
 	var snd := String(d.snd)

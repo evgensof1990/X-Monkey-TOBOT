@@ -639,7 +639,118 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var rotor := inst.find_child("rotor", true, false)
 	if rotor:
 		rotors.append(rotor)
-	return {"car": car, "wheels": [], "rotors": rotors}
+	var muzzles := car_guns(car, inst, d)
+	return {"car": car, "wheels": [], "rotors": rotors, "muzzles": muzzles}
+
+
+## Габариты модели в координатах её родителя (до добавления в дерево сцены).
+static func local_aabb(inst: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var tr := m.transform
+		var n: Node = m.get_parent()
+		while n != null and n != inst:
+			if n is Node3D:
+				tr = (n as Node3D).transform * tr
+			n = n.get_parent()
+		var a := inst.transform * tr * m.get_aabb()
+		out = a if first else out.merge(a)
+		first = false
+	return out
+
+
+static var _roof_cache := {}
+
+
+## Высота крыши: самая высокая точка модели в середине кузова (антенны, спойлеры
+## и лопасти по краям не считаются).
+static func roof_y(inst: Node3D, bb: AABB, key: String) -> float:
+	if _roof_cache.has(key):
+		return _roof_cache[key]
+	var best := -INF
+	var cz := bb.get_center().z
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var tr := m.transform
+		var n: Node = m.get_parent()
+		while n != null and n != inst:
+			if n is Node3D:
+				tr = (n as Node3D).transform * tr
+			n = n.get_parent()
+		tr = inst.transform * tr
+		for si in m.mesh.get_surface_count():
+			var arr: Array = m.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var step := maxi(1, vs.size() / 20000)
+			for i in range(0, vs.size(), step):
+				var v: Vector3 = tr * vs[i]
+				if absf(v.x - bb.get_center().x) < bb.size.x * 0.18 and absf(v.z - cz) < bb.size.z * 0.15 and v.y > best:
+					best = v.y
+	if best == -INF:
+		best = bb.end.y
+	_roof_cache[key] = best
+	return best
+
+
+## Оружие машины: башенка на крыше, ракетные блоки у вертолётов, пулемёты
+## у самолёта, ствол танка. Возвращает точки вылета снарядов (смотрят вперёд, +Z).
+static func car_guns(car: Node3D, inst: Node3D, d: Dictionary) -> Array:
+	var bb := local_aabb(inst)
+	var kind := String(d.car)
+	var dark := mat(Color("2a2e36"), 0.75, 0.35)
+	var steel := mat(Color("9aa3ad"), 0.9, 0.25)
+	var acc := paint(d.get("accent", Color("3a3d44")))
+	var top := bb.end.y
+	if not kind in ["tank", "heli", "griffon", "plane"]:
+		top = roof_y(inst, bb, kind) - (0.22 if kind == "firetruck" else 0.0)
+	var front := bb.end.z
+	var mz: Array = []
+	var g := pivot(car, Vector3.ZERO, "guns")
+	match kind:
+		"tank":
+			# у танка уже есть пушка — только точка вылета у конца ствола
+			mz.append(pivot(g, Vector3(0, top * 0.72, front + 0.2), "muzzle"))
+		"heli", "griffon":
+			for sx in [-1.0, 1.0]:
+				var pod := pivot(g, Vector3(sx * (bb.size.z * 0.09 + 0.12), bb.position.y + bb.size.y * 0.3, bb.get_center().z + 0.3), "pod")
+				box(pod, Vector3(0.12, 0.05, 0.5), Vector3(-sx * 0.12, 0.0, 0), dark)
+				for i in 3:
+					var a := i * TAU / 3.0
+					cyl(pod, 0.055, 0.7, Vector3(cos(a) * 0.08, sin(a) * 0.08, 0), steel, Vector3(PI / 2, 0, 0))
+				cyl(pod, 0.15, 0.06, Vector3(0, 0, 0.35), acc, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(pod, Vector3(0, 0, 0.45), "muzzle"))
+		"plane":
+			for sx in [-1.0, 1.0]:
+				var gun := pivot(g, Vector3(sx * bb.size.x * 0.22, bb.position.y + bb.size.y * 0.35, bb.get_center().z + 0.2), "gun")
+				cyl(gun, 0.07, 0.55, Vector3.ZERO, dark, Vector3(PI / 2, 0, 0))
+				cyl(gun, 0.035, 0.5, Vector3(0, 0, 0.45), steel, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(gun, Vector3(0, 0, 0.72), "muzzle"))
+		_:
+			# башенка на крыше: основание, купол-корпус, два ствола
+			var small := kind == "moped"
+			var k := 0.6 if small else (1.25 if kind in ["train", "firetruck"] else 1.0)
+			var at := Vector3(0, top - 0.02, bb.get_center().z - bb.size.z * (0.05 if kind != "firetruck" else 0.25))
+			if small:
+				at = Vector3(0, top - 0.05, bb.get_center().z)
+			var tur := pivot(g, at, "turret")
+			tur.scale = Vector3.ONE * k
+			cyl(tur, 0.26, 0.08, Vector3(0, 0.04, 0), dark)
+			var dome := sph(tur, 0.22, Vector3(0, 0.16, 0), acc, Vector3(1.0, 0.6, 1.15))
+			dome.name = "dome"
+			box(tur, Vector3(0.3, 0.1, 0.16), Vector3(0, 0.2, 0.18), dark)
+			if kind == "firetruck":
+				# водяная пушка: один толстый ствол с насадкой
+				cyl(tur, 0.06, 0.75, Vector3(0, 0.22, 0.5), steel, Vector3(PI / 2, 0, 0))
+				cyl(tur, 0.09, 0.12, Vector3(0, 0.22, 0.88), acc, Vector3(PI / 2, 0, 0), 0.06)
+				mz.append(pivot(tur, Vector3(0, 0.22, 0.95), "muzzle"))
+			else:
+				for sx in [-1.0, 1.0]:
+					cyl(tur, 0.04, 0.6, Vector3(sx * 0.07, 0.2, 0.45), steel, Vector3(PI / 2, 0, 0))
+					cyl(tur, 0.055, 0.08, Vector3(sx * 0.07, 0.2, 0.76), dark, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(tur, Vector3(0, 0.2, 0.82), "muzzle"))
+	return mz
 
 
 static func build_car(root: Node3D, d: Dictionary) -> Dictionary:

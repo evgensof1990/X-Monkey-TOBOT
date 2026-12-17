@@ -210,6 +210,8 @@ static func beam(parent: Node3D, color: Color) -> MeshInstance3D:
 
 
 static func place_beam(b: MeshInstance3D, a: Vector3, c: Vector3) -> void:
+	if b == null or not is_instance_valid(b):
+		return
 	var mid := (a + c) * 0.5
 	var len := a.distance_to(c)
 	if len < 0.01:

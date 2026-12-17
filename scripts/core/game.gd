@@ -16,12 +16,16 @@ const SETTINGS_PATH := "user://settings.cfg"
 ## Качество графики. На экранах Retina игра рисует очень много точек,
 ## поэтому «Обычная» рисует 3D чуть меньше и растягивает через FSR — почти незаметно,
 ## зато в разы легче для видеокарты. «Быстрая» — для самых слабых компьютеров.
-const GFX_NAMES := ["Быстрая", "Обычная", "Красивая"]
+## «Максимум» — пробный режим для города: глобальное освещение (SDFGI), объёмный туман
+## с лучами солнца, мокрый асфальт с лужами-зеркалами, настоящий свет фонарей.
+const GFX_NAMES := ["Быстрая", "Обычная", "Красивая", "Максимум"]
 const GFX := [
 	{"scale": 0.6, "msaa": 0, "ssao": false, "ssil": false, "ssr": false, "glow": true, "shadow_q": 0, "shadow_size": 2048},
 	{"scale": 0.77, "msaa": 0, "ssao": true, "ssil": false, "ssr": false, "glow": true, "shadow_q": 1, "shadow_size": 4096},
 	{"scale": 1.0, "msaa": 2, "ssao": true, "ssil": true, "ssr": true, "glow": true, "shadow_q": 3, "shadow_size": 4096},
+	{"scale": 1.0, "msaa": 4, "ssao": true, "ssil": true, "ssr": true, "glow": true, "shadow_q": 5, "shadow_size": 8192, "max": true, "taa": true},
 ]
+const GFX_MAX := 3
 
 var difficulty := 0
 var gfx := 1
@@ -59,7 +63,7 @@ func load_settings() -> void:
 		difficulty = clampi(int(cfg.get_value("game", "difficulty", 0)), 0, 2)
 		music_on = bool(cfg.get_value("audio", "music", true))
 		sound_on = bool(cfg.get_value("audio", "sound", true))
-		gfx = clampi(int(cfg.get_value("video", "gfx", 1)), 0, 2)
+		gfx = clampi(int(cfg.get_value("video", "gfx", 1)), 0, GFX.size() - 1)
 
 
 func save_settings() -> void:
@@ -79,10 +83,24 @@ func apply_gfx() -> void:
 		return
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if float(g.scale) < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = float(g.scale)
-	vp.msaa_3d = Viewport.MSAA_2X if int(g.msaa) >= 2 else Viewport.MSAA_DISABLED
+	vp.msaa_3d = Viewport.MSAA_4X if int(g.msaa) >= 4 else (Viewport.MSAA_2X if int(g.msaa) >= 2 else Viewport.MSAA_DISABLED)
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	# TAA сглаживает «искры» мелкого рельефа и шум тумана/SDFGI
+	vp.use_taa = bool(g.get("taa", false))
 	RenderingServer.directional_soft_shadow_filter_set_quality(int(g.shadow_q))
 	RenderingServer.directional_shadow_atlas_set_size(int(g.shadow_size), true)
+	if g.get("max", false):
+		# объёмный туман точнее (лучи между домами не «ступеньками»), больше лучей у SDFGI
+		RenderingServer.environment_set_volumetric_fog_volume_size(160, 128)
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
+		RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_96)
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50, 300)
+		RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_HIGH)
+
+
+## Включён ли режим «Максимум».
+func gfx_max() -> bool:
+	return bool(GFX[gfx].get("max", false))
 
 
 ## Подстраивает «дорогие» эффекты окружения (отражения, затенение) под качество.

@@ -44,6 +44,8 @@ var root: Node3D
 var _bmat: ShaderMaterial
 var _bmats := {}               # Color -> [обычный, «прозрачный»] материал стен
 var _rng := RandomNumberGenerator.new()
+## Режим «Максимум»: вечер после дождя — мокрый асфальт, горящие окна, настоящий свет фонарей.
+var look_max := false
 
 
 static func road_center(k: int) -> float:
@@ -83,6 +85,10 @@ func build(parent: Node3D, seed_v: int = 7) -> void:
 	_ground()
 	_bmat = ShaderMaterial.new()
 	_bmat.shader = load("res://shaders/building.gdshader")
+	if look_max:
+		_bmat.set_shader_parameter("dusk", 1.0)
+		_bmat.set_shader_parameter("bump", 1.0)
+		_bmat.set_shader_parameter("wet", 1.0)
 	for bx in N:
 		for bz in N:
 			var b := Vector2i(bx, bz)
@@ -101,12 +107,16 @@ func build(parent: Node3D, seed_v: int = 7) -> void:
 func _ground() -> void:
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(SIZE + 80.0, SIZE + 80.0)
+	# в режиме «Максимум» вода залива уходит до горизонта (видно на кинопролёте)
+	pm.size = Vector2(1400.0, 1400.0) if look_max else Vector2(SIZE + 80.0, SIZE + 80.0)
 	mi.mesh = pm
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/city_ground.gdshader")
 	sm.set_shader_parameter("park", Vector2(PARK))
 	sm.set_shader_parameter("plaza", Vector2(PLAZA))
+	if look_max:
+		sm.set_shader_parameter("wet", 1.0)
+		sm.set_shader_parameter("bump", 1.0)
 	mi.material_override = sm
 	mi.position = Vector3(SIZE * 0.5, 0, SIZE * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -364,7 +374,24 @@ func _lamp(p: Vector3, dir: float = 1.0) -> void:
 	var to_road := Vector3(dir, 0, 0)
 	Models.box(root, Vector3(1.2, 0.08, 0.08), p + Vector3(to_road.x * 0.5, 4.15, 0), m)
 	Models.box(root, Vector3(0.45, 0.12, 0.22), p + Vector3(to_road.x * 1.05, 4.08, 0), m)
-	Models.box(root, Vector3(0.36, 0.03, 0.16), p + Vector3(to_road.x * 1.05, 4.0, 0), Models.glow(Color("ffe6b0"), 1.2))
+	Models.box(root, Vector3(0.36, 0.03, 0.16), p + Vector3(to_road.x * 1.05, 4.0, 0), Models.glow(Color("ffe6b0"), 4.0 if look_max else 1.2))
+	if look_max:
+		# настоящий свет: тёплое пятно на асфальте и тротуаре (и в объёмном тумане — конус)
+		var sl := SpotLight3D.new()
+		sl.position = p + Vector3(to_road.x * 1.05, 3.92, 0)
+		sl.rotation = Vector3(-PI / 2, 0, 0)
+		sl.light_color = Color("ffc98a")
+		sl.light_energy = 9.0
+		sl.spot_range = 9.0
+		sl.spot_angle = 58.0
+		sl.spot_angle_attenuation = 0.6
+		sl.spot_attenuation = 1.2
+		sl.light_volumetric_fog_energy = 2.5
+		sl.light_specular = 1.0
+		sl.distance_fade_enabled = true
+		sl.distance_fade_begin = 70.0
+		sl.distance_fade_length = 20.0
+		root.add_child(sl)
 
 
 ## Мелочи на тротуарах: гидранты, урны, газетные автоматы, скамейки, мусорные баки.

@@ -55,7 +55,8 @@ func _refresh() -> void:
 	if idx == 3:
 		info.text = ["Самая плавная игра: картинка попроще, без теней-затенений и отражений.",
 			"Плавно и красиво. Подходит почти всем компьютерам.",
-			"Все эффекты и отражения. Может подтормаживать на ноутбуке."][Game.gfx]
+			"Все эффекты и отражения. Может подтормаживать на ноутбуке.",
+			"Пробный режим для Искрограда: живой свет, туман, лужи. Нужна мощная видеокарта."][Game.gfx]
 	UiKit.highlight(rows, idx)
 
 
@@ -72,7 +73,7 @@ func _change(dir: int) -> void:
 		2:
 			Game.sound_on = not Game.sound_on
 		3:
-			Game.gfx = clampi(Game.gfx + dir, 0, 2)
+			Game.gfx = clampi(Game.gfx + dir, 0, Game.GFX.size() - 1)
 			Game.apply_gfx()
 	Game.save_settings()
 	Sfx.play("select", 0.0)

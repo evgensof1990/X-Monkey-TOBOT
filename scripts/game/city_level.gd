@@ -22,7 +22,7 @@ const LEASH := 13.0                              # как далеко игро�
 
 const MISSIONS := [
 	{"title": "ДОГОНИ ГРАБИТЕЛЕЙ!", "radio": "Грабители удирают от банка! Догони их машину и разбей!"},
-	{"title": "ПОЖАР!", "radio": "Горят дома! Скорее к пожарной части — там водомёт!"},
+	{"title": "ПОЖАР!", "radio": "Горят дома! Водомёт уже у тебя: держи ВЫСТРЕЛ и лей воду на огонь. Красный кран у дома тоже тушит — просто подойди к нему!"},
 	{"title": "СОБЕРИ ДЕТАЛИ", "radio": "Дроны банды раскидали детали по дворам. Собери 8 штук!"},
 	{"title": "ОСВОБОДИ ЗАЛОЖНИКОВ", "radio": "Банда заперла жителей в клетках у гаражей! Победи охрану и открой клетки!"},
 	{"title": "НАЙДИ СЕКРЕТНУЮ БАЗУ", "radio": "Наш дрон-разведчик знает, где база банды. Иди за ним!"},
@@ -89,6 +89,10 @@ func _ready() -> void:
 	cp_pos = Vector3(CityMap.road_center(1), 0, CityMap.road_center(1))
 	for i in Game.players.size():
 		make_hero(i, cp_pos + Vector3(i * 1.6 - 1.0, 0, i * 0.8))
+	# у каждого тобота в городе — своя пушка (бесконечная), стреляет и из машины
+	for hh in heroes + partners:
+		if is_instance_valid(hh) and hh.weapons:
+			hh.weapons.give("cannon")
 	focus = cp_pos
 	_update_camera(1.0)
 	hud = HudScript.new()
@@ -109,22 +113,17 @@ func _ready() -> void:
 # ------------------------------------------------------------------ МИР
 
 func _env() -> void:
-	# «взрослый» город: дымка, приглушённые цвета, тёплое низкое солнце
-	var env := Stage.make_env(Color("8a9098"), Color("b8c0c8"), 0.5, Color("5a7ea8"), Color("d2d4cc"))
+	# чистый ясный город: без дымки и тумана, яркое небо
+	var env := Stage.make_env(Color("4f8fd8"), Color("a9d2f5"), 0.55, Color("6f9ccc"), Color("e2e8ec"))
 	env.background_mode = Environment.BG_SKY
-	env.fog_enabled = true
-	env.fog_light_color = Color("c2c6c4")
-	env.fog_density = 0.0055
-	env.fog_sky_affect = 0.5
-	env.glow_intensity = 0.4
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.82
-	env.adjustment_contrast = 1.08
+	env.fog_enabled = false
+	env.glow_intensity = 0.35
+	env.adjustment_enabled = false
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := Stage.make_sun(self, Vector3(deg_to_rad(-48), deg_to_rad(-30), 0), 1.35, Color("ffe2bc"))
-	sun.light_energy = 1.25
+	var sun := Stage.make_sun(self, Vector3(deg_to_rad(-48), deg_to_rad(-30), 0), 1.35, Color("fff4e0"))
+	sun.light_energy = 1.3
 	sun.directional_shadow_max_distance = 60.0
 
 
@@ -337,6 +336,22 @@ func bot_goal(h: Hero) -> Vector3:
 	return map.push_out(best, 0.8)
 
 
+## Водяная пушка Огнеборца L: гасит пожары, до которых достаёт струя.
+func douse(from: Vector3, dir: Vector3, reach: float, dt: float) -> void:
+	if mission != 1 or m_step != 1:
+		return
+	for f in fires:
+		if float(f.hp) <= 0.0:
+			continue
+		var d: Vector3 = (f.pos as Vector3) - from
+		d.y = 0.0
+		if d.length() > reach + float(f.r) or (d.length() > 1.0 and d.normalized().dot(dir) < 0.6):
+			continue
+		f.hp = float(f.hp) - 45.0 * dt
+		if float(f.hp) <= 0.0:
+			_fire_out(f)
+
+
 ## Бот стреляет водой в ближайший пожар, если стоит рядом.
 func bot_target(h: Hero) -> Vector3:
 	if mission != 1 or m_step != 1 or not h.weapons or h.weapons.cur != "hose":
@@ -368,7 +383,7 @@ func _start_mission(i: int) -> void:
 			getaway = spawn_foe("getaway", at)
 			getaway.crew = 2 + mini(1, heroes.size() - 1)
 		1:
-			pass
+			_start_fire()
 		2:
 			_start_parts()
 		3:
@@ -441,7 +456,7 @@ func _goals() -> Array:
 			else:
 				for f in fires:
 					if float(f.hp) > 0.0:
-						g.append(f.pos)
+						g.append(f.hyd_pos)
 		2:
 			for p in parts_left:
 				if is_instance_valid(p):
@@ -512,6 +527,19 @@ func _fire_tick(dt: float) -> void:
 		if float(f.smoke_t) <= 0.0:
 			f.smoke_t = 0.25
 			Fx.dust(self, (f.pos as Vector3) + Vector3(randf_range(-1.5, 1.5), float(f.top), randf_range(-1.5, 1.5)), 2, 0.4)
+		# кран: рядом стоит тобот — струя воды бьёт в огонь
+		var near_hyd := not heroes_in_radius(f.hyd_pos, 2.2).is_empty()
+		if near_hyd:
+			f.hp = float(f.hp) - 16.0 * dt
+			f.spray_t = float(f.spray_t) - dt
+			if float(f.spray_t) <= 0.0:
+				f.spray_t = 0.07
+				var from: Vector3 = (f.hyd_pos as Vector3) + Vector3(0, 1.2, 0)
+				var to: Vector3 = (f.pos as Vector3) + Vector3(randf_range(-1, 1), float(f.top) * 0.5, randf_range(-1, 1))
+				Shot.fire(self, from, (to - from).normalized() + Vector3(0, 0.25, 0), {"kind": "water", "dmg": 0.0, "speed": 12.0, "col": Color(0.6, 0.85, 1.0, 0.8), "life": 0.5, "radius": 0.5})
+			if float(f.hp) <= 0.0:
+				_fire_out(f)
+				continue
 		# огонь обжигает того, кто стоит вплотную (чуть-чуть)
 		for h in heroes_in_radius(f.pos, float(f.r) - 0.5):
 			if randf() < dt * 1.5:
@@ -522,6 +550,18 @@ func _fire_tick(dt: float) -> void:
 			if is_instance_valid(hh) and hh.weapons:
 				hh.weapons.take_away("hose")
 		_mission_done()
+
+
+## Пожар: водомёт выдаём сразу, у каждого горящего дома — пожарный кран.
+func _start_fire() -> void:
+	m_step = 1
+	for hh in heroes + partners:
+		if is_instance_valid(hh) and hh.weapons:
+			hh.weapons.give("hose")
+			hh.weapons.cur = "hose"
+	hud.banner("ВОДОМЁТ!\nжми ВЫСТРЕЛ и туши огонь", 2.5)
+	Sfx.play("powerup", 0.0)
+	_light_fires()
 
 
 func _light_fires() -> void:
@@ -571,7 +611,47 @@ func _light_fires() -> void:
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.position = Vector3(0, h + 3.0, 0)
 		node.add_child(lbl)
-		fires.append({"node": node, "pos": c, "hp": 100.0, "r": maxf(rr.size.x, rr.size.y) * 0.5 + 2.2, "flames": flames, "light": light, "smoke_t": 0.0, "top": h, "label": lbl})
+		# пожарный кран на тротуаре у горящего дома (со стороны улицы)
+		var road := CityMap.snap_to_road(c)
+		var hyd_at := road + (c - road).normalized() * 4.9
+		hyd_at.y = 0.0
+		var hyd := _hydrant(hyd_at)
+		fires.append({"node": node, "pos": c, "hp": 100.0, "r": maxf(rr.size.x, rr.size.y) * 0.5 + 2.2, "flames": flames, "light": light, "smoke_t": 0.0, "top": h, "label": lbl,
+			"hyd": hyd, "hyd_pos": hyd_at, "spray_t": 0.0})
+
+
+## Красный пожарный кран: подошёл тобот — кран сам бьёт струёй в горящий дом.
+func _hydrant(at: Vector3) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	n.position = at
+	var red := Models.mat(Color("d02a1e"), 0.4, 0.4)
+	var steel := Models.mat(Color("c8ccd2"), 0.8, 0.3)
+	Models.cyl(n, 0.32, 0.9, Vector3(0, 0.45, 0), red)
+	Models.sph(n, 0.3, Vector3(0, 0.92, 0), red, Vector3(1, 0.7, 1))
+	Models.cyl(n, 0.1, 0.25, Vector3(0, 1.15, 0), steel)
+	for s in [-1.0, 1.0]:
+		Models.cyl(n, 0.12, 0.3, Vector3(0.32 * s, 0.6, 0), steel, Vector3(0, 0, PI / 2))
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.6
+	tm.outer_radius = 1.8
+	ring.mesh = tm
+	ring.material_override = Models.glow(Color("6ad8ff"), 1.5)
+	ring.position.y = 0.05
+	ring.name = "ring"
+	n.add_child(ring)
+	var l := Label3D.new()
+	l.text = "КРАН"
+	l.font = UiKit.title_font()
+	l.font_size = 90
+	l.pixel_size = 0.012
+	l.modulate = Color("8ad8ff")
+	l.outline_size = 16
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = Vector3(0, 2.0, 0)
+	n.add_child(l)
+	return n
 
 
 func _water_hit(p: Vector3) -> bool:
@@ -595,6 +675,10 @@ func _fire_out(f: Dictionary) -> void:
 		(fl as Node3D).visible = false
 	(f.light as Node3D).visible = false
 	(f.label as Label3D).text = "ПОТУШЕНО!"
+	if f.has("hyd") and is_instance_valid(f.hyd):
+		var r := (f.hyd as Node3D).get_node_or_null("ring")
+		if r:
+			r.visible = false
 	(f.label as Label3D).modulate = Color("7dffb0")
 	Fx.burst(self, (f.pos as Vector3) + Vector3(0, 2, 0), Color(0.85, 0.95, 1.0), 4.0, 0.6)
 	Fx.text(self, (f.pos as Vector3) + Vector3(0, 3, 0), "+300", Color("ffe14a"), 64, 1.0)
@@ -1068,7 +1152,7 @@ func _ambient_tick(dt: float) -> void:
 		if cars.size() < 1 + Game.difficulty:
 			var a := randf() * TAU
 			spawn_foe("gangcar", CityMap.snap_to_road(focus + Vector3(cos(a), 0, sin(a)) * 22.0))
-			radio("Осторожно, бандитская машина! Разбей её — тараном или оружием.", 3.5)
+			radio("Бандитская машина! Стреляй пушкой (кнопка ВЫСТРЕЛ) — и роботом, и из машины. Или тарань!", 4.0)
 	_supply_t -= dt
 	if _supply_t <= 0.0:
 		_supply_t = 25.0

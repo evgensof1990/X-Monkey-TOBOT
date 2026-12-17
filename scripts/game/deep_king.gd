@@ -12,8 +12,8 @@ extends Monkey
 ## После каждой фазы — контрольная точка (уровень подлечивает тоботов и даёт воздух).
 
 const GLB := "res://assets/models/sea/ancient_fish.glb"
-const HEAD := 3.0
-const TAIL := 3.4
+const HEAD := 4.6
+const TAIL := 5.2
 
 var stage := 1
 var intro := true
@@ -44,7 +44,7 @@ var _anim: AnimationPlayer = null
 
 func setup(_k: String) -> void:
 	kind = "deepking"
-	size = 3.0
+	size = 4.2
 	max_hp = 2200.0 * float(Game.diff().boss_hp)
 	if Game.players.size() > 1:
 		max_hp *= 1.0 + 0.35 * (Game.players.size() - 1)
@@ -141,9 +141,11 @@ func _build(inner: Node3D) -> Dictionary:
 			_anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
 			_anim.play(an)
 		for s in [-1.0, 1.0]:
-			Models.sph(_glow_node, 0.18, Vector3(HEAD * 0.85, 0.5, 0.75 * s), _eyes_mat)
-			Models.box(inner, Vector3(0.12, 0.8, 0.05), Vector3(1.4, 0, 0.95 * s), _gill_mat)
-		Models.sph(_glow_node, 0.3, Vector3(HEAD + 1.4, 1.5, 0), _lure_mat)
+			# жабры: тонкие щели, загораются, когда царь устал (туда и надо бить)
+			for i in 3:
+				var g := Models.box(inner, Vector3(0.06, 1.1 - i * 0.15, 0.04), Vector3(2.0 + i * 0.32, 0.05, 1.35 * s), _gill_mat, Vector3(0, 0, 0.18))
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lantern(Vector3(HEAD * 0.6, 1.1, 0), Vector3(HEAD + 1.3, 1.6, 0))
 		return {}
 	var skin := Models.mat(Color("1f4a5a"), 0.25, 0.45)
 	var belly := Models.mat(Color("8ab8a8"), 0.1, 0.6)
@@ -197,6 +199,70 @@ func _build(inner: Node3D) -> Dictionary:
 
 # ------------------------------------------------------------------ ПОПАДАНИЯ
 
+## Фонарь-приманка на удильнике: гибкий стебель из головы, на конце висит
+## настоящий фонарь — крышка с крюком, стеклянный корпус с рёбрами, дно.
+## Ядро внутри краснеет перед атакой.
+func _lantern(from: Vector3, to: Vector3) -> void:
+	var stalk := Models.mat(Color("8aa39a"), 0.2, 0.5)
+	stalk.emission_enabled = true
+	stalk.emission = Color("3a8a7c")
+	stalk.emission_energy_multiplier = 1.0
+	var metal := Models.mat(Color("b08a3a"), 0.85, 0.3)
+	metal.emission_enabled = true
+	metal.emission = Color("6a4a10")
+	metal.emission_energy_multiplier = 0.5
+	var ctrl := (from + to) * 0.5 + Vector3(-0.8, 1.9, 0)
+	var top := to + Vector3(0, 1.35, 0)
+	var prev := from
+	const N := 12
+	for i in range(1, N + 1):
+		var t := float(i) / N
+		var p := from.lerp(ctrl, t).lerp(ctrl.lerp(top, t), t)
+		var seg := p - prev
+		var r := lerpf(0.2, 0.08, t)
+		var c := Models.cyl(_glow_node, r, seg.length() + 0.06, (p + prev) * 0.5, stalk)
+		c.look_at_from_position((p + prev) * 0.5, p, Vector3.FORWARD if absf(seg.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP)
+		c.rotate_object_local(Vector3.RIGHT, PI / 2)
+		prev = p
+	# крюк и цепочка
+	Models.torus(_glow_node, 0.07, 0.13, top + Vector3(0, -0.08, 0), metal, Vector3(PI / 2, 0, 0))
+	for i in 2:
+		Models.torus(_glow_node, 0.05, 0.1, top + Vector3(0, -0.28 - i * 0.18, 0), metal, Vector3(PI / 2, 0, PI / 2 * i))
+	# крышка: конус + обод
+	Models.cyl(_glow_node, 0.5, 0.32, to + Vector3(0, 0.78, 0), metal, Vector3.ZERO, 0.12)
+	Models.cyl(_glow_node, 0.54, 0.08, to + Vector3(0, 0.6, 0), metal)
+	# стеклянный корпус
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(1.0, 0.95, 0.7, 0.35)
+	glass.emission_enabled = true
+	glass.emission = Color("ffd77a")
+	glass.emission_energy_multiplier = 1.4
+	glass.rim_enabled = true
+	glass.rim = 1.0
+	glass.roughness = 0.05
+	var body := Models.cyl(_glow_node, 0.4, 1.05, to, glass, Vector3.ZERO, 0.44)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# рёбра каркаса
+	for i in 6:
+		var a := i * TAU / 6.0
+		Models.box(_glow_node, Vector3(0.06, 1.1, 0.06), to + Vector3(cos(a) * 0.43, 0, sin(a) * 0.43), metal, Vector3(0, -a, 0))
+	Models.torus(_glow_node, 0.38, 0.46, to + Vector3(0, -0.05, 0), metal)
+	# дно с шишечкой
+	Models.cyl(_glow_node, 0.48, 0.1, to + Vector3(0, -0.57, 0), metal)
+	Models.cyl(_glow_node, 0.3, 0.22, to + Vector3(0, -0.72, 0), metal, Vector3.ZERO, 0.42)
+	Models.sph(_glow_node, 0.1, to + Vector3(0, -0.88, 0), metal)
+	# пламя-ядро внутри (краснеет перед атакой)
+	var core := Models.sph(_glow_node, 0.2, to + Vector3(0, -0.05, 0), _eyes_mat, Vector3(1, 1.5, 1))
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffe2a0")
+	light.light_energy = 2.5
+	light.omni_range = 10.0
+	light.position = to
+	_glow_node.add_child(light)
+
+
 func _ends() -> Array:
 	var f := float(facing)
 	return [global_position + Vector3(HEAD * f, 0.1, 0), global_position + Vector3(-TAIL * f, 0, 0)]
@@ -212,11 +278,11 @@ func hit_center(p: Vector3) -> Vector3:
 
 
 func hit_radius() -> float:
-	return 1.4
+	return 2.1
 
 
 func chest() -> Vector3:
-	return global_position + Vector3(facing * 1.2, 0.2, 0)
+	return global_position + Vector3(facing * 1.8, 0.3, 0)
 
 
 func shot_hit(_s: Node, at: Vector3, d: float) -> void:

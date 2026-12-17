@@ -89,13 +89,13 @@ static func data(id: String) -> Dictionary:
 			}
 		"L":
 			return {
-				"id": "L", "name": "Тобот L",
-				"primary": Color("e0303c"), "secondary": Color("f4f6fa"), "accent": Color("3a3d44"), "dark": Color("3a1a1e"),
-				"glass": Color("9fd0ff"), "eye": Color("7dffb0"), "rim": Color("c9ced6"),
-				"car": "plane", "rig": "medic", "speed": 5.4, "power": 1.05, "hp": 115.0, "size": 1.04,
-				"super_name": "Авиаудар",
-				"desc": "Лётчик-спасатель. Превращается в реактивный самолёт.",
-				"super_desc": "Взлетает самолётом и сбрасывает бомбы на всех злодеев!",
+				"id": "L", "name": "Огнеборец L",
+				"primary": Color("e0262a"), "secondary": Color("ffc21a"), "accent": Color("2e3238"), "dark": Color("3a1a1e"),
+				"glass": Color("9fd0ff"), "eye": Color("ffd23a"), "rim": Color("c9ced6"),
+				"car": "firetruck", "rig": "medic", "speed": 5.0, "power": 1.1, "hp": 125.0, "size": 1.06,
+				"super_name": "Водяная пушка",
+				"desc": "Пожарный. Превращается в пожарную машину и тушит любой огонь.",
+				"super_desc": "Становится пожарной машиной и бьёт мощной струёй воды: злодеи улетают, пожары гаснут!",
 			}
 		"B":
 			return {

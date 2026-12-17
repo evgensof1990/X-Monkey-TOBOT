@@ -23,6 +23,21 @@ uniform vec3 grad_dark : source_color = vec3(0.05, 0.1, 0.3);
 uniform vec3 grad_light : source_color = vec3(1.0);
 uniform float grad_lo = 0.12;
 uniform float grad_hi = 0.4;
+uniform bool grad_by_rough = false;  // делить цвета по карте шероховатости (панели брони), а не по яркости
+
+// Робот-слияние: левая половина — цвет первого героя, правая — второго, ноги — третьего.
+uniform int split_mode = 0;      // 0 — один цвет, 1 — лево/право, 2 — лево/право и ноги
+uniform vec3 color_b : source_color = vec3(1.0, 0.2, 0.2);
+uniform vec3 color_c : source_color = vec3(1.0, 0.85, 0.2);
+uniform float split_y_world = -1000.0;   // высота «пояса» в мире: ниже — ноги (обновляет giant.gd)
+
+varying vec3 mpos;
+varying float wy;
+
+void vertex() {
+	mpos = VERTEX;
+	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+}
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -34,13 +49,24 @@ void fragment() {
 	float sat = (mx - mn) / max(mx, 1e-4);
 	float k = smoothstep(sat_lo, sat_hi, sat) * smoothstep(0.01, 0.06, mx);
 	float l = lum(c);
-	float ref = lum_ref > 0.0 ? lum_ref : max(lum(primary), 0.05) / 0.9;
-	vec3 painted = primary * clamp(l / ref, 0.0, 1.0);
+	vec3 pc = primary;
+	if (split_mode > 0) {
+		pc = mix(primary, color_b, smoothstep(-0.015, 0.015, mpos.x));
+		if (split_mode > 1) {
+			pc = mix(pc, color_c, 1.0 - smoothstep(split_y_world - 0.05, split_y_world + 0.05, wy));
+		}
+	}
+	float ref = lum_ref > 0.0 ? lum_ref : max(lum(pc), 0.05) / 0.9;
+	vec3 painted = pc * clamp(l / ref, 0.0, 1.0);
 	vec3 res = mix(c, painted, k);
 	float w = (1.0 - k) * smoothstep(0.35, 0.8, l) * white_amount;
 	res = mix(res, res * white_tint, w);
 	if (grad_amount > 0.0) {
-		float g = smoothstep(grad_lo, grad_hi, l);
+		float src = l;
+		if (grad_by_rough && use_mr) {
+			src = textureLod(mr_tex, UV, 6.5).g;
+		}
+		float g = smoothstep(grad_lo, grad_hi, src);
 		vec3 gc = mix(grad_dark * (0.55 + l * 2.5), grad_light * (0.6 + l * 0.6), g);
 		res = mix(res, gc, grad_amount);
 	}

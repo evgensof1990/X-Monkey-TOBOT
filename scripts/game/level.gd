@@ -1060,9 +1060,13 @@ func _update_camera(dt: float) -> void:
 	if phase == "boss":
 		height = 6.6
 		dist = 12.6
+	var look_y := 1.1
 	if giant:
-		height += 0.8
-		dist += 1.2
+		# камера отъезжает тем дальше, чем больше робот (втроём он огромный)
+		var big := maxf(0.0, float(giant.size) - 1.8)
+		height += 0.8 + big * 2.0
+		dist += 1.2 + big * 4.0
+		look_y += big * 1.4
 	if phase in ["hover"] or (level_id == 2 and phase in ["boss", "win"]):
 		height = 6.2
 		dist = 12.0
@@ -1073,7 +1077,7 @@ func _update_camera(dt: float) -> void:
 	if shake_t > 0.0:
 		shake_t -= dt
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake_amp * (shake_t / 0.3)
-	cam.look_at(Vector3(cam.position.x, 1.1, -0.8) + off * 0.4, Vector3.UP)
+	cam.look_at(Vector3(cam.position.x, look_y, -0.8) + off * 0.4, Vector3.UP)
 	cam.position += off * 0.25
 	if space.has("far"):
 		(space.far as Node3D).position.x = cam.position.x * 0.96

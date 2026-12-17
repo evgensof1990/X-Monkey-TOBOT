@@ -9,8 +9,8 @@ extends Monkey
 ## * generator — генератор секретной базы: не бьёт, но его охраняют.
 
 const STATS := {
-	"gangcar": {"hp": 110.0, "size": 1.3, "points": 600},
-	"getaway": {"hp": 160.0, "size": 1.3, "points": 1000},
+	"gangcar": {"hp": 75.0, "size": 1.3, "points": 600},
+	"getaway": {"hp": 130.0, "size": 1.3, "points": 1000},
 	"drone": {"hp": 30.0, "size": 0.8, "points": 200},
 	"turret": {"hp": 85.0, "size": 1.0, "points": 300},
 	"generator": {"hp": 220.0, "size": 1.6, "points": 1500},
@@ -157,7 +157,7 @@ func _tick(dt: float) -> void:
 	var tgt: Fighter = level.nearest_hero(self)
 	match kind:
 		"gangcar":
-			_drive_at(dt, tgt, 8.5)
+			_drive_at(dt, tgt, 7.0)
 			_shoot_from_roof(dt, tgt, 9.0)
 		"getaway":
 			_flee(dt, tgt)
@@ -199,10 +199,11 @@ func _drive_at(dt: float, tgt: Fighter, spd: float) -> void:
 	# таран
 	for h in level.heroes_in_radius(global_position, 1.5):
 		if h.invuln <= 0.0 and vel.length() > 4.0:
-			h.take_hit(self, 12.0 * float(Game.diff().enemy_dmg), fwd * 9.0 + Vector3(0, 6, 0), true)
+			h.take_hit(self, 7.0 * float(Game.diff().enemy_dmg), fwd * 7.0 + Vector3(0, 5, 0), true)
 			Sfx.play("boom", 0.1, -6.0)
+			# после тарана бандит уезжает подальше и только потом разворачивается
 			drive_dir = -drive_dir
-			_route_t = 1.5
+			_route_t = 3.0
 
 
 func _shoot_from_roof(_dt: float, tgt: Fighter, range_m: float) -> void:
@@ -211,8 +212,8 @@ func _shoot_from_roof(_dt: float, tgt: Fighter, range_m: float) -> void:
 	var d := tgt.chest() - gun.global_position
 	gun.global_rotation.y = atan2(d.x, d.z)
 	if fire_t <= 0.0 and d.length() < range_m:
-		fire_t = randf_range(2.0, 3.2) / float(Game.diff().aggr)
-		Shot.fire(level, gun.global_position + d.normalized() * 0.6, d, {"kind": "bolt", "team": 1, "dmg": 7.0, "speed": 14.0, "col": Color("ff3a3a"), "owner": self})
+		fire_t = randf_range(2.8, 4.2) / float(Game.diff().aggr)
+		Shot.fire(level, gun.global_position + d.normalized() * 0.6, d, {"kind": "bolt", "team": 1, "dmg": 5.0, "speed": 13.0, "col": Color("ff3a3a"), "owner": self})
 		Sfx.play("blaster", 0.1, -8.0)
 
 
@@ -262,7 +263,7 @@ func _flee(dt: float, tgt: Fighter) -> void:
 	var side := snap - pos
 	side.y = 0
 	var near := tgt != null and tgt.global_position.distance_to(pos) < 14.0
-	var spd := 9.5 if near else 6.0
+	var spd := 8.0 if near else 5.5
 	if hp < max_hp * 0.3:
 		spd *= 0.7
 	vel = vel.move_toward(drive_dir * spd + side * 2.0, dt * 10.0)

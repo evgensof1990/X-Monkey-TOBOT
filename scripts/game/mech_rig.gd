@@ -31,9 +31,9 @@ const SCENES := {
 	# Большой тобот (интеграция). Пока своей модели нет — детальный робот X-12 в цветах команды.
 	# Когда появится assets/models/giant/giant_mech.glb (со скелетом и клипами Mixamo:
 	# idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer) — он подхватится сам.
-	"giant": "res://assets/models/giant/giant_mech.glb",
-	# соединённые братья Твинс — тот же робот, что и братья, только огромный
-	"twins_combo": "res://assets/models/robots/twin.glb",
+	"giant": "res://assets/models/robots/centurion.glb",
+	# соединённые братья Твинс — тот же тяжёлый Centurion, левая половина синяя, правая красная
+	"twins_combo": "res://assets/models/robots/centurion.glb",
 	# Тобот A (Robot Police Unit, Jungle Jim): чёрная модель, красится «градиентом» в тёмно-синий и белый
 	"a_sleek": "res://assets/models/robots/a_sleek.glb",
 	# злодеи: обезьяны и лавовый монстр (свои текстуры, движения те же, что у роботов)
@@ -47,12 +47,13 @@ const SCENES := {
 }
 ## Насколько подкрашивать белые и серые детали вторым цветом героя (0 — не трогать).
 ## Порог «цветности» текстуры, с которого деталь перекрашивается (для блёклых моделей ниже).
-const SAT := {"twin_blue": [0.05, 0.16], "twin_red": [0.05, 0.16], "twins_combo": [0.05, 0.16]}
+const SAT := {"twin_blue": [0.05, 0.16], "twin_red": [0.05, 0.16], "twins_combo": [0.08, 0.22], "giant": [0.08, 0.22]}
 ## Чёрные модели: тёмное -> основной цвет героя, светлое -> второй цвет.
-const GRAD := {"a_sleek": 0.85}
-const WHITE_TINT := {"twin_blue": 0.5, "twin_red": 0.5, "twins_combo": 0.5, "pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
+## [сила, порог от, порог до, делить по шероховатости]
+const GRAD := {"a_sleek": [0.9, 0.305, 0.315, true]}
+const WHITE_TINT := {"twin_blue": 0.5, "twin_red": 0.5, "twins_combo": 0.3, "giant": 0.3, "pi_warrior": 0.55, "d_light": 0.0, "h_winged": 0.0, "b_tank": 0.5, "patrol": 0.35}
 ## Какая яркость текстуры станет «чистым» цветом героя (для светлых пастельных моделей).
-const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3, "twin_blue": 0.35, "twin_red": 0.35, "twins_combo": 0.35}
+const LUM_REF := {"z_bulky": 0.62, "cowgirl": 0.3, "twin_blue": 0.35, "twin_red": 0.35, "twins_combo": 0.3, "giant": 0.3}
 const FPS := 30.0
 const BLEND := 0.12
 const MODEL_SCALE := 1.3
@@ -164,7 +165,8 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 			var src := m.mesh.surface_get_material(i) as BaseMaterial3D
 			if src == null:
 				continue
-			var ck := "%s|%s|%d|%s" % [key, m.name, i, String(d.id)]
+			var ck := "%s|%s|%d|%s|%s|%s|%s|%d" % [key, m.name, i, String(d.id), (d.primary as Color).to_html(),
+				(d.get("secondary", Color.WHITE) as Color).to_html(), (d.get("accent", Color.WHITE) as Color).to_html(), int(d.get("split", 0))]
 			if not _recolor_cache.has(ck):
 				var sm := ShaderMaterial.new()
 				sm.shader = sh
@@ -184,11 +186,16 @@ func _recolor_shader(inst: Node, d: Dictionary, key: String) -> void:
 				sm.set_shader_parameter("white_amount", float(WHITE_TINT.get(key, 0.0)))
 				sm.set_shader_parameter("lum_ref", float(LUM_REF.get(key, -1.0)))
 				if GRAD.has(key):
-					sm.set_shader_parameter("grad_amount", float(GRAD[key]))
+					sm.set_shader_parameter("grad_amount", float(GRAD[key][0]))
 					sm.set_shader_parameter("grad_dark", d.primary)
 					sm.set_shader_parameter("grad_light", d.get("secondary", Color.WHITE))
-					sm.set_shader_parameter("grad_lo", 0.15)
-					sm.set_shader_parameter("grad_hi", 0.24)
+					sm.set_shader_parameter("grad_lo", float(GRAD[key][1]))
+					sm.set_shader_parameter("grad_hi", float(GRAD[key][2]))
+					sm.set_shader_parameter("grad_by_rough", GRAD[key].size() > 3 and bool(GRAD[key][3]))
+				if int(d.get("split", 0)) > 0:
+					sm.set_shader_parameter("split_mode", int(d.split))
+					sm.set_shader_parameter("color_b", d.get("secondary", d.primary))
+					sm.set_shader_parameter("color_c", d.get("accent", d.primary))
 				if SAT.has(key):
 					sm.set_shader_parameter("sat_lo", float(SAT[key][0]))
 					sm.set_shader_parameter("sat_hi", float(SAT[key][1]))
@@ -338,3 +345,13 @@ func _pose_clip(pname: String, t: float, p: float) -> void:
 		_cur = clip
 	ap.seek(time, false)
 	ap.advance(dt)
+
+
+## Для робота-слияния: высота «пояса» в мире (ниже — ноги цвета третьего героя).
+func set_split_height(y: float) -> void:
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var sm := m.get_surface_override_material(i) as ShaderMaterial
+			if sm:
+				sm.set_shader_parameter("split_y_world", y)

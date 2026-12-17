@@ -1119,46 +1119,42 @@ func _super_p(dt: float) -> void:
 ## L: «Авиаудар» — взлетает самолётом и бомбит всех злодеев на экране.
 func _super_l(dt: float) -> void:
 	var t := state_t
+	vel = Vector3.ZERO
 	if t - dt <= 0.0:
 		_super_vehicle(true)
-		Sfx.play("whoosh", 0.0)
-	var targets: Array = level.enemies_in_radius(global_position, 16.0)
-	if t < 0.5:
-		vel = Vector3(facing * 4.0, (4.5 - position.y) * 5.0, 0)
-		car_root.rotation.z = 0.0
-		model.rotation.x = -0.4
-	elif t < 2.1:
-		model.rotation.x = lerpf(model.rotation.x, 0.0, dt * 4.0)
-		var goal_x: float = level.cam_x + (8.0 if facing > 0 else -8.0)
-		vel = Vector3(clampf((goal_x - position.x) * 1.5, -14.0, 14.0), (4.5 - position.y) * 5.0, -position.z * 2.0)
-		if int(t * 6) != int((t - dt) * 6) and not targets.is_empty():
-			var e: Fighter = targets[randi() % targets.size()]
-			_drop_bomb(e)
+		Sfx.play("transform", 0.0)
+	# струя бьёт туда, куда смотрит игрок (в городе — во все стороны)
+	var dir: Vector3 = aim if aim.length() > 0.1 else Vector3(facing, 0, 0)
+	dir.y = 0.0
+	dir = dir.normalized()
+	if absf(dir.x) > 0.01 or absf(dir.z) > 0.01:
+		car_yaw = atan2(dir.x, dir.z)
+		model.rotation.y = car_yaw
+	if t < 0.35:
+		return
+	if t < 2.6:
+		var from := global_position + Vector3(0, 1.4, 0) + dir * 0.8
+		if int(t * 30) != int((t - dt) * 30):
+			for i in 2:
+				var spread := Vector3(randf_range(-0.12, 0.12), randf_range(0.05, 0.2), randf_range(-0.12, 0.12))
+				Shot.fire(level, from, (dir + spread).normalized(), {"kind": "water", "dmg": 0.0, "speed": 18.0, "col": Color(0.6, 0.85, 1.0, 0.85), "life": 0.55, "radius": 0.6})
+		if int(t * 6) != int((t - dt) * 6):
+			Sfx.play("whoosh", 0.1, -8.0)
+			for e in level.enemies_in_radius(global_position + dir * 4.5, 4.8):
+				var d: Vector3 = e.global_position - global_position
+				d.y = 0.0
+				if d.length() > 0.2 and d.normalized().dot(dir) < 0.5:
+					continue
+				e.take_hit(self, (9.0 if not e.is_boss() else 6.0) * power(), dir * 7.0 + Vector3(0, 4.0, 0), true, 0.3)
+		if level.has_method("douse"):
+			level.douse(global_position, dir, 10.0, dt)
 	else:
-		model.rotation.x = 0.0
-		vel = Vector3(0, -8.0, 0)
-		if on_ground() or t > 3.0:
+		if not super_hits.has("done"):
+			super_hits["done"] = true
+			Fx.text(level, global_position + Vector3(0, 3.0, 0), "ВОДЯНАЯ ПУШКА!", Color("8fd6ff"), 90)
+		if t > 2.9:
 			_super_vehicle(false)
 			_end_super()
-
-
-func _drop_bomb(e: Fighter) -> void:
-	var b := Node3D.new()
-	level.add_child(b)
-	b.global_position = global_position + Vector3(0, 0.3, 0)
-	Models.sph(b, 0.18, Vector3.ZERO, Models.mat(Color("2a2d33"), 0.6, 0.3), Vector3(1, 1, 1.5))
-	Models.sph(b, 0.07, Vector3(0, 0.12, 0), Models.glow(Color("ff4a3a"), 4.0))
-	Sfx.play("whoosh", 0.3, -6.0)
-	var goal := Vector3(e.global_position.x, 0.4, e.global_position.z)
-	var tw := b.create_tween()
-	tw.tween_property(b, "global_position", goal, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func():
-		Fx.explosion(level, goal + Vector3(0, 0.4, 0), 2.2)
-		Sfx.play("boom", 0.15)
-		level.shake(0.2)
-		for o in level.enemies_in_radius(goal, 2.0):
-			_super_hit(o, "l%d" % b.get_instance_id(), 24.0 * power(), Vector3(sign(o.global_position.x - goal.x + 0.01) * 7.0, 9.0, 0))
-		b.queue_free())
 
 
 ## E: «Экспресс» — гудок, и поезд мчится через весь экран, сбивая всех на пути.

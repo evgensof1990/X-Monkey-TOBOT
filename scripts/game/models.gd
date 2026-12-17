@@ -593,6 +593,7 @@ const CAR_MODELS := {
 	"train": "res://assets/models/cars/train.glb",
 	"griffon": "res://assets/models/cars/griffon.glb",
 	"ioniq": "res://assets/models/cars/ioniq.glb",
+	"firetruck": "res://assets/models/cars/firetruck.glb",
 }
 
 

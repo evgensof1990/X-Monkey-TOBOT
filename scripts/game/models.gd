@@ -593,6 +593,7 @@ const CAR_MODELS := {
 	"train": "res://assets/models/cars/train.glb",
 	"griffon": "res://assets/models/cars/griffon.glb",
 	"ioniq": "res://assets/models/cars/ioniq.glb",
+	"firetruck": "res://assets/models/cars/firetruck.glb",
 }
 
 
@@ -638,7 +639,118 @@ static func _model_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var rotor := inst.find_child("rotor", true, false)
 	if rotor:
 		rotors.append(rotor)
-	return {"car": car, "wheels": [], "rotors": rotors}
+	var muzzles := car_guns(car, inst, d)
+	return {"car": car, "wheels": [], "rotors": rotors, "muzzles": muzzles}
+
+
+## Габариты модели в координатах её родителя (до добавления в дерево сцены).
+static func local_aabb(inst: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var tr := m.transform
+		var n: Node = m.get_parent()
+		while n != null and n != inst:
+			if n is Node3D:
+				tr = (n as Node3D).transform * tr
+			n = n.get_parent()
+		var a := inst.transform * tr * m.get_aabb()
+		out = a if first else out.merge(a)
+		first = false
+	return out
+
+
+static var _roof_cache := {}
+
+
+## Высота крыши: самая высокая точка модели в середине кузова (антенны, спойлеры
+## и лопасти по краям не считаются).
+static func roof_y(inst: Node3D, bb: AABB, key: String) -> float:
+	if _roof_cache.has(key):
+		return _roof_cache[key]
+	var best := -INF
+	var cz := bb.get_center().z
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var tr := m.transform
+		var n: Node = m.get_parent()
+		while n != null and n != inst:
+			if n is Node3D:
+				tr = (n as Node3D).transform * tr
+			n = n.get_parent()
+		tr = inst.transform * tr
+		for si in m.mesh.get_surface_count():
+			var arr: Array = m.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var step := maxi(1, vs.size() / 20000)
+			for i in range(0, vs.size(), step):
+				var v: Vector3 = tr * vs[i]
+				if absf(v.x - bb.get_center().x) < bb.size.x * 0.18 and absf(v.z - cz) < bb.size.z * 0.15 and v.y > best:
+					best = v.y
+	if best == -INF:
+		best = bb.end.y
+	_roof_cache[key] = best
+	return best
+
+
+## Оружие машины: башенка на крыше, ракетные блоки у вертолётов, пулемёты
+## у самолёта, ствол танка. Возвращает точки вылета снарядов (смотрят вперёд, +Z).
+static func car_guns(car: Node3D, inst: Node3D, d: Dictionary) -> Array:
+	var bb := local_aabb(inst)
+	var kind := String(d.car)
+	var dark := mat(Color("2a2e36"), 0.75, 0.35)
+	var steel := mat(Color("9aa3ad"), 0.9, 0.25)
+	var acc := paint(d.get("accent", Color("3a3d44")))
+	var top := bb.end.y
+	if not kind in ["tank", "heli", "griffon", "plane"]:
+		top = roof_y(inst, bb, kind) - (0.22 if kind == "firetruck" else 0.0)
+	var front := bb.end.z
+	var mz: Array = []
+	var g := pivot(car, Vector3.ZERO, "guns")
+	match kind:
+		"tank":
+			# у танка уже есть пушка — только точка вылета у конца ствола
+			mz.append(pivot(g, Vector3(0, top * 0.72, front + 0.2), "muzzle"))
+		"heli", "griffon":
+			for sx in [-1.0, 1.0]:
+				var pod := pivot(g, Vector3(sx * (bb.size.z * 0.09 + 0.12), bb.position.y + bb.size.y * 0.3, bb.get_center().z + 0.3), "pod")
+				box(pod, Vector3(0.12, 0.05, 0.5), Vector3(-sx * 0.12, 0.0, 0), dark)
+				for i in 3:
+					var a := i * TAU / 3.0
+					cyl(pod, 0.055, 0.7, Vector3(cos(a) * 0.08, sin(a) * 0.08, 0), steel, Vector3(PI / 2, 0, 0))
+				cyl(pod, 0.15, 0.06, Vector3(0, 0, 0.35), acc, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(pod, Vector3(0, 0, 0.45), "muzzle"))
+		"plane":
+			for sx in [-1.0, 1.0]:
+				var gun := pivot(g, Vector3(sx * bb.size.x * 0.22, bb.position.y + bb.size.y * 0.35, bb.get_center().z + 0.2), "gun")
+				cyl(gun, 0.07, 0.55, Vector3.ZERO, dark, Vector3(PI / 2, 0, 0))
+				cyl(gun, 0.035, 0.5, Vector3(0, 0, 0.45), steel, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(gun, Vector3(0, 0, 0.72), "muzzle"))
+		_:
+			# башенка на крыше: основание, купол-корпус, два ствола
+			var small := kind == "moped"
+			var k := 0.6 if small else (1.25 if kind in ["train", "firetruck"] else 1.0)
+			var at := Vector3(0, top - 0.02, bb.get_center().z - bb.size.z * (0.05 if kind != "firetruck" else 0.25))
+			if small:
+				at = Vector3(0, top - 0.05, bb.get_center().z)
+			var tur := pivot(g, at, "turret")
+			tur.scale = Vector3.ONE * k
+			cyl(tur, 0.26, 0.08, Vector3(0, 0.04, 0), dark)
+			var dome := sph(tur, 0.22, Vector3(0, 0.16, 0), acc, Vector3(1.0, 0.6, 1.15))
+			dome.name = "dome"
+			box(tur, Vector3(0.3, 0.1, 0.16), Vector3(0, 0.2, 0.18), dark)
+			if kind == "firetruck":
+				# водяная пушка: один толстый ствол с насадкой
+				cyl(tur, 0.06, 0.75, Vector3(0, 0.22, 0.5), steel, Vector3(PI / 2, 0, 0))
+				cyl(tur, 0.09, 0.12, Vector3(0, 0.22, 0.88), acc, Vector3(PI / 2, 0, 0), 0.06)
+				mz.append(pivot(tur, Vector3(0, 0.22, 0.95), "muzzle"))
+			else:
+				for sx in [-1.0, 1.0]:
+					cyl(tur, 0.04, 0.6, Vector3(sx * 0.07, 0.2, 0.45), steel, Vector3(PI / 2, 0, 0))
+					cyl(tur, 0.055, 0.08, Vector3(sx * 0.07, 0.2, 0.76), dark, Vector3(PI / 2, 0, 0))
+				mz.append(pivot(tur, Vector3(0, 0.2, 0.82), "muzzle"))
+	return mz
 
 
 static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
@@ -659,6 +771,7 @@ static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
 	var rim: Color = d.get("rim", Color("c9ced6"))
 	var wheels: Array = []
 	var rotors: Array = []
+	var muzzles: Array = []
 	match String(d.car):
 		"tractor":
 			# капот с решёткой, кабина со стёклами, огромные задние колёса
@@ -804,13 +917,76 @@ static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
 				box(heli, Vector3(0.04, 0.12, 1.0), Vector3(0.61 * s, 0.6, 0.1), ms, Vector3.ZERO, 0.01)
 			box(heli, Vector3(0.12, 0.06, 0.04), Vector3(0, 0.5, 1.08), ml)
 			rotors = [main, tail]
+		"firetruck":
+			# запасная своя пожарная машина (если нет файла модели): кабина, закрытый кузов с отсеками-шторками, лестница на крыше
+			var red := paint(Color("d81e24"))
+			var white := paint(Color("f2f2ee"))
+			var yel := glow(Color("ffd21a"), 0.6)
+			var chrome := mat(Color("d6dbe2"), 0.95, 0.15)
+			var dark := mat(Color("26292f"), 0.5, 0.5)
+			# рама и бамперы
+			box(car, Vector3(1.0, 0.2, 3.1), Vector3(0, 0.36, -0.05), dark, Vector3.ZERO, 0.03)
+			box(car, Vector3(1.24, 0.16, 0.14), Vector3(0, 0.38, 1.6), chrome, Vector3.ZERO, 0.04)
+			box(car, Vector3(1.2, 0.14, 0.1), Vector3(0, 0.38, -1.62), dark, Vector3.ZERO, 0.03)
+			# кабина
+			box(car, Vector3(1.24, 1.0, 0.78), Vector3(0, 0.98, 1.17), red, Vector3.ZERO, 0.1)
+			plate(car, Vector2(1.16, 0.08), Vector2(1.0, 0.06), 0.02, Vector3(0, 1.49, 1.17), red)
+			box(car, Vector3(1.08, 0.42, 0.04), Vector3(0, 1.17, 1.56), mg, Vector3(-0.12, 0, 0), 0.03)
+			for sx in [-1.0, 1.0]:
+				box(car, Vector3(0.04, 0.36, 0.52), Vector3(0.62 * sx, 1.18, 1.17), mg, Vector3.ZERO, 0.02)
+				box(car, Vector3(0.03, 0.02, 0.6), Vector3(0.625 * sx, 0.93, 1.17), dark)        # линия двери
+				box(car, Vector3(0.05, 0.03, 0.1), Vector3(0.635 * sx, 0.86, 1.0), chrome)        # ручка
+				box(car, Vector3(0.08, 0.2, 0.06), Vector3(0.67 * sx, 1.2, 1.5), dark, Vector3.ZERO, 0.01)   # зеркало
+				box(car, Vector3(0.2, 0.1, 0.04), Vector3(0.42 * sx, 0.66, 1.58), ml, Vector3.ZERO, 0.02)  # фары
+			box(car, Vector3(0.6, 0.22, 0.04), Vector3(0, 0.68, 1.58), chrome, Vector3.ZERO, 0.02)     # решётка
+			for i in 4:
+				box(car, Vector3(0.56, 0.02, 0.05), Vector3(0, 0.6 + i * 0.055, 1.6), dark)
+			box(car, Vector3(1.26, 0.07, 0.8), Vector3(0, 0.74, 1.17), white)                         # белая полоса
+			# мигалка на кабине
+			box(car, Vector3(0.9, 0.08, 0.2), Vector3(0, 1.53, 1.2), dark, Vector3.ZERO, 0.03)
+			for i in 4:
+				box(car, Vector3(0.2, 0.1, 0.16), Vector3(-0.33 + i * 0.22, 1.6, 1.2), glow(Color("ff2a2a") if i % 2 == 0 else Color("2a7aff"), 3.0), Vector3.ZERO, 0.03)
+			# кузов с закрытыми отсеками
+			box(car, Vector3(1.22, 1.1, 2.12), Vector3(0, 1.0, -0.56), red, Vector3.ZERO, 0.06)
+			box(car, Vector3(1.24, 0.08, 2.14), Vector3(0, 0.5, -0.56), white)
+			box(car, Vector3(1.245, 0.05, 2.15), Vector3(0, 0.6, -0.56), yel)
+			for sx in [-1.0, 1.0]:
+				for j in 3:
+					var zc := -1.25 + j * 0.69
+					box(car, Vector3(0.02, 0.78, 0.6), Vector3(0.615 * sx, 1.08, zc), mat(Color("c01a20"), 0.3, 0.4), Vector3.ZERO, 0.02)
+					for k in 7:
+						box(car, Vector3(0.025, 0.012, 0.58), Vector3(0.622 * sx, 0.76 + k * 0.1, zc), dark)
+					box(car, Vector3(0.04, 0.04, 0.18), Vector3(0.635 * sx, 0.72, zc), chrome, Vector3.ZERO, 0.01)
+			# крыша кузова: лестница и катушка рукава
+			box(car, Vector3(1.1, 0.06, 2.0), Vector3(0, 1.58, -0.56), dark, Vector3.ZERO, 0.02)
+			for sx in [-1.0, 1.0]:
+				box(car, Vector3(0.06, 0.08, 2.3), Vector3(0.3 * sx, 1.68, -0.5), chrome, Vector3.ZERO, 0.02)
+			for i in 10:
+				box(car, Vector3(0.6, 0.04, 0.04), Vector3(0, 1.68, -1.55 + i * 0.23), chrome)
+			cyl(car, 0.18, 0.5, Vector3(-0.32, 1.1, -1.66), white, Vector3(0, 0, PI / 2))
+			# задние фонари и ступени
+			for sx in [-1.0, 1.0]:
+				box(car, Vector3(0.14, 0.24, 0.04), Vector3(0.5 * sx, 0.72, -1.63), glow(Color("ff2020"), 2.0), Vector3.ZERO, 0.02)
+			for i in 3:
+				box(car, Vector3(0.36, 0.03, 0.12), Vector3(0.3, 0.55 + i * 0.25, -1.66), chrome)
+			# колёса: одна передняя ось, две задние
+			for sx in [-1.0, 1.0]:
+				for zz in [1.12, -0.55, -1.15]:
+					wheels.append(wheel(car, 0.32, 0.24, Vector3(0.56 * sx, 0.32, zz), Color("d6dbe2")))
+			# водяная пушка над кабиной
+			var wc := pivot(car, Vector3(0, 1.62, 0.55), "turret")
+			cyl(wc, 0.16, 0.08, Vector3(0, 0.04, 0), dark)
+			sph(wc, 0.13, Vector3(0, 0.14, 0), chrome)
+			cyl(wc, 0.05, 0.6, Vector3(0, 0.18, 0.32), chrome, Vector3(PI / 2 - 0.15, 0, 0))
+			cyl(wc, 0.08, 0.1, Vector3(0, 0.22, 0.62), red, Vector3(PI / 2 - 0.15, 0, 0), 0.05)
+			muzzles.append(pivot(wc, Vector3(0, 0.24, 0.7), "muzzle"))
 		_:
 			box(car, Vector3(1.06, 0.52, 1.92), Vector3(0, 0.56, 0), mp, Vector3.ZERO, 0.08)
 			plate(car, Vector2(0.98, 1.16), Vector2(0.9, 0.9), 0.46, Vector3(0, 1.05, -0.2), mg)
 			for x in [-0.54, 0.54]:
 				for zz in [-0.62, 0.62]:
 					wheels.append(wheel(car, 0.28, 0.2, Vector3(x, 0.28, zz), rim))
-	return {"car": car, "wheels": wheels, "rotors": rotors}
+	return {"car": car, "wheels": wheels, "rotors": rotors, "muzzles": muzzles}
 
 
 ## Посох с когтями для суперудара «Терра-зуб».

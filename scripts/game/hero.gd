@@ -36,6 +36,13 @@ var robot: Node3D
 var car_root: Node3D
 var car_wheels: Array = []
 var car_rotors: Array = []
+var car_muzzles: Array = []   # откуда стреляет машина (башенка, ракетные блоки, пулемёты)
+var _car_gun_cd := 0.0
+var _car_gun_i := 0
+var hand_gun: Node3D = null   # пушка в руке робота (видна, когда подобрано оружие)
+var _hand_rig: MechRig = null
+var _hand_idx := -1
+var _hand_gun_id := ""
 var back_rotor: Node3D      # винт на спине у вертолёта-робота
 var bike: Node3D
 var bike_flames: Array = []
@@ -99,6 +106,8 @@ func _build_body() -> void:
 	var c := Models.build_car(car_root, data)
 	car_wheels = c.wheels
 	car_rotors = c.rotors
+	car_muzzles = c.get("muzzles", [])
+	_build_hand_gun()
 	back_rotor = (parts.chest as Node3D).get_node_or_null("rotor")
 	car_root.visible = false
 	bike = Node3D.new()
@@ -151,6 +160,7 @@ func _just(a: String) -> bool:
 func _tick(dt: float) -> void:
 	if out or merged:
 		return
+	_hand_gun_tick()
 	_bonus_tick(dt)
 	if twin_leader and twin_away > 0.0:
 		twin_away -= dt
@@ -230,12 +240,140 @@ func _tick(dt: float) -> void:
 			_car_tick(dt)
 		S.SUPER:
 			_super_tick(dt)
-	if weapons and state in [S.IDLE, S.WALK, S.JUMP, S.ATTACK, S.CAR] and not carrying:
+	var armed: bool = weapons != null and weapons.has_any()
+	if weapons and state in [S.IDLE, S.WALK, S.JUMP, S.ATTACK, S.CAR] and not carrying and (armed or state != S.CAR):
 		weapons.tick(dt)
+	if state == S.CAR and not armed:
+		_car_gun_tick(dt)
 	if carrying and is_instance_valid(carrying):
 		carrying.global_position = global_position + Vector3(0, 2.4 * size, 0)
 	elif carrying:
 		carrying = null
+
+
+## Оружие машины во всех раундах: держи ВЫСТРЕЛ (RT / U). Танк — снаряды со взрывом,
+## вертолёт — ракеты, самолёт — пулемёты, остальные — башенка на крыше.
+const CAR_GUNS := {
+	"tank": {"cd": 0.75, "kind": "rocket", "dmg": 30.0, "speed": 20.0, "blast": 2.2, "col": Color("ffb040"), "snd": "rocket", "life": 1.2},
+	"heli": {"cd": 0.3, "kind": "rocket", "dmg": 16.0, "speed": 17.0, "blast": 1.5, "col": Color("ff8a2a"), "snd": "rocket", "life": 1.3, "homing": 3.0},
+	"griffon": {"cd": 0.3, "kind": "rocket", "dmg": 16.0, "speed": 17.0, "blast": 1.5, "col": Color("ff8a2a"), "snd": "rocket", "life": 1.3, "homing": 3.0},
+	"plane": {"cd": 0.1, "kind": "bolt", "dmg": 5.5, "speed": 36.0, "col": Color("ffe86a"), "snd": "blaster", "life": 0.6},
+	"firetruck": {"cd": 0.07, "kind": "water", "dmg": 2.5, "speed": 15.0, "col": Color(0.6, 0.85, 1.0, 0.85), "snd": "", "life": 0.6, "radius": 0.6},
+	"_": {"cd": 0.2, "kind": "bolt", "dmg": 8.0, "speed": 30.0, "col": Color("ffd23a"), "snd": "blaster", "life": 0.7},
+}
+
+
+func _car_gun_tick(dt: float) -> void:
+	_car_gun_cd -= dt
+	if _car_gun_cd > 0.0 or not Pads.held(device, "fire"):
+		return
+	if level.get("underwater"):
+		return
+	var g: Dictionary = CAR_GUNS.get(String(data.car), CAR_GUNS["_"])
+	_car_gun_cd = float(g.cd)
+	var heading := Vector3(sin(car_yaw), 0, cos(car_yaw))
+	var dir := _car_aim(heading)
+	var from := global_position + Vector3(0, 0.9, 0) + heading * 1.4
+	if not car_muzzles.is_empty():
+		_car_gun_i = (_car_gun_i + 1) % car_muzzles.size()
+		var m := car_muzzles[_car_gun_i] as Node3D
+		if is_instance_valid(m) and m.is_inside_tree():
+			from = m.global_position
+	var opts := {"kind": g.kind, "dmg": float(g.dmg) * power(), "speed": g.speed, "col": g.col, "owner": self, "life": g.life}
+	for k in ["blast", "homing", "radius"]:
+		if g.has(k):
+			opts[k] = g[k]
+	Shot.fire(level, from, dir, opts)
+	if String(g.snd) != "":
+		Sfx.play(String(g.snd), 0.08, -5.0)
+	if String(g.kind) != "water":
+		Fx.spark(level, from, g.col, 0.5)
+	if String(data.car) == "tank":
+		level.shake(0.12)
+	if String(data.car) == "firetruck" and level.has_method("douse"):
+		level.douse(global_position, heading, 9.0, float(g.cd))
+
+
+## Прицел машины: вперёд по ходу, с доводкой на ближайшего врага в конусе.
+func _car_aim(heading: Vector3) -> Vector3:
+	var best: Fighter = null
+	var bs := 999.0
+	var from := global_position + Vector3(0, 0.9, 0)
+	for e in level.enemies:
+		if not is_instance_valid(e) or e.is_dead():
+			continue
+		var d: Vector3 = e.chest() - from
+		var dist := d.length()
+		if dist > 18.0 or dist < 0.5:
+			continue
+		var flat := Vector3(d.x, 0, d.z).normalized()
+		var c := flat.dot(heading)
+		if c < 0.75:
+			continue
+		var sc := dist * (2.0 - c)
+		if sc < bs:
+			bs = sc
+			best = e
+	if best:
+		return (best.chest() - from).normalized()
+	return heading
+
+
+## Пушка в руке робота: появляется, когда подобрано оружие, цвет полоски — цвет оружия.
+func _build_hand_gun() -> void:
+	var mech = parts.get("mech")
+	if not (mech is MechRig) or (mech as MechRig).sk == null:
+		return
+	var rig := mech as MechRig
+	var idx := rig.sk.find_bone("RightHand")
+	if idx < 0:
+		return
+	_hand_rig = rig
+	_hand_idx = idx
+	hand_gun = Node3D.new()
+	hand_gun.top_level = true
+	add_child(hand_gun)
+	var dark := Models.mat(Color("2a2e36"), 0.75, 0.35)
+	var steel := Models.mat(Color("aab2bc"), 0.9, 0.25)
+	Models.box(hand_gun, Vector3(0.14, 0.18, 0.5), Vector3(0, 0, 0.05), dark, Vector3.ZERO, 0.03)
+	Models.box(hand_gun, Vector3(0.1, 0.22, 0.1), Vector3(0, -0.15, -0.08), dark, Vector3(-0.3, 0, 0), 0.02)
+	Models.cyl(hand_gun, 0.05, 0.4, Vector3(0, 0.03, 0.45), steel, Vector3(PI / 2, 0, 0))
+	Models.cyl(hand_gun, 0.075, 0.08, Vector3(0, 0.03, 0.66), dark, Vector3(PI / 2, 0, 0))
+	var stripe := Models.box(hand_gun, Vector3(0.152, 0.05, 0.36), Vector3(0, 0.05, 0.05), Models.glow(Color.WHITE, 2.0))
+	stripe.name = "stripe"
+	var core := Models.sph(hand_gun, 0.07, Vector3(0, 0.12, -0.05), Models.glow(Color.WHITE, 3.0))
+	core.name = "core"
+	hand_gun.scale = Vector3.ONE * size
+	hand_gun.visible = false
+
+
+func _hand_gun_tick() -> void:
+	if hand_gun == null:
+		return
+	var show: bool = weapons != null and weapons.has_any() and weapons.cur != "hose" and state != S.CAR and robot.visible and not carrying and state != S.SUPER
+	hand_gun.visible = show
+	if not show or not is_instance_valid(_hand_rig):
+		return
+	if weapons.cur != _hand_gun_id:
+		_hand_gun_id = weapons.cur
+		var col: Color = WeaponKit.DEFS[_hand_gun_id].col
+		for n in ["stripe", "core"]:
+			var mi := hand_gun.get_node(n) as MeshInstance3D
+			mi.material_override = Models.glow(col, 2.5)
+	var dir: Vector3 = aim if aim.length() > 0.1 else Vector3(facing, 0, 0)
+	dir = Vector3(dir.x, 0, dir.z).normalized() if not level.get("underwater") else dir.normalized()
+	if dir.length() < 0.1:
+		dir = Vector3(facing, 0, 0)
+	var at: Vector3 = (_hand_rig.sk.global_transform * _hand_rig.sk.get_bone_global_pose(_hand_idx)).origin
+	hand_gun.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.FORWARD), at)
+	hand_gun.scale = Vector3.ONE * size
+
+
+## Точка вылета снаряда из пушки в руке.
+func gun_muzzle() -> Vector3:
+	if hand_gun and hand_gun.visible:
+		return hand_gun.global_transform * Vector3(0, 0.03, 0.72)
+	return Vector3.INF
 
 
 ## В раундах с оружием суперудар только на Y (RB и RT заняты оружием).
@@ -1119,46 +1257,42 @@ func _super_p(dt: float) -> void:
 ## L: «Авиаудар» — взлетает самолётом и бомбит всех злодеев на экране.
 func _super_l(dt: float) -> void:
 	var t := state_t
+	vel = Vector3.ZERO
 	if t - dt <= 0.0:
 		_super_vehicle(true)
-		Sfx.play("whoosh", 0.0)
-	var targets: Array = level.enemies_in_radius(global_position, 16.0)
-	if t < 0.5:
-		vel = Vector3(facing * 4.0, (4.5 - position.y) * 5.0, 0)
-		car_root.rotation.z = 0.0
-		model.rotation.x = -0.4
-	elif t < 2.1:
-		model.rotation.x = lerpf(model.rotation.x, 0.0, dt * 4.0)
-		var goal_x: float = level.cam_x + (8.0 if facing > 0 else -8.0)
-		vel = Vector3(clampf((goal_x - position.x) * 1.5, -14.0, 14.0), (4.5 - position.y) * 5.0, -position.z * 2.0)
-		if int(t * 6) != int((t - dt) * 6) and not targets.is_empty():
-			var e: Fighter = targets[randi() % targets.size()]
-			_drop_bomb(e)
+		Sfx.play("transform", 0.0)
+	# струя бьёт туда, куда смотрит игрок (в городе — во все стороны)
+	var dir: Vector3 = aim if aim.length() > 0.1 else Vector3(facing, 0, 0)
+	dir.y = 0.0
+	dir = dir.normalized()
+	if absf(dir.x) > 0.01 or absf(dir.z) > 0.01:
+		car_yaw = atan2(dir.x, dir.z)
+		model.rotation.y = car_yaw
+	if t < 0.35:
+		return
+	if t < 2.6:
+		var from := global_position + Vector3(0, 1.4, 0) + dir * 0.8
+		if int(t * 30) != int((t - dt) * 30):
+			for i in 2:
+				var spread := Vector3(randf_range(-0.12, 0.12), randf_range(0.05, 0.2), randf_range(-0.12, 0.12))
+				Shot.fire(level, from, (dir + spread).normalized(), {"kind": "water", "dmg": 0.0, "speed": 18.0, "col": Color(0.6, 0.85, 1.0, 0.85), "life": 0.55, "radius": 0.6})
+		if int(t * 6) != int((t - dt) * 6):
+			Sfx.play("whoosh", 0.1, -8.0)
+			for e in level.enemies_in_radius(global_position + dir * 4.5, 4.8):
+				var d: Vector3 = e.global_position - global_position
+				d.y = 0.0
+				if d.length() > 0.2 and d.normalized().dot(dir) < 0.5:
+					continue
+				e.take_hit(self, (9.0 if not e.is_boss() else 6.0) * power(), dir * 7.0 + Vector3(0, 4.0, 0), true, 0.3)
+		if level.has_method("douse"):
+			level.douse(global_position, dir, 10.0, dt)
 	else:
-		model.rotation.x = 0.0
-		vel = Vector3(0, -8.0, 0)
-		if on_ground() or t > 3.0:
+		if not super_hits.has("done"):
+			super_hits["done"] = true
+			Fx.text(level, global_position + Vector3(0, 3.0, 0), "ВОДЯНАЯ ПУШКА!", Color("8fd6ff"), 90)
+		if t > 2.9:
 			_super_vehicle(false)
 			_end_super()
-
-
-func _drop_bomb(e: Fighter) -> void:
-	var b := Node3D.new()
-	level.add_child(b)
-	b.global_position = global_position + Vector3(0, 0.3, 0)
-	Models.sph(b, 0.18, Vector3.ZERO, Models.mat(Color("2a2d33"), 0.6, 0.3), Vector3(1, 1, 1.5))
-	Models.sph(b, 0.07, Vector3(0, 0.12, 0), Models.glow(Color("ff4a3a"), 4.0))
-	Sfx.play("whoosh", 0.3, -6.0)
-	var goal := Vector3(e.global_position.x, 0.4, e.global_position.z)
-	var tw := b.create_tween()
-	tw.tween_property(b, "global_position", goal, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func():
-		Fx.explosion(level, goal + Vector3(0, 0.4, 0), 2.2)
-		Sfx.play("boom", 0.15)
-		level.shake(0.2)
-		for o in level.enemies_in_radius(goal, 2.0):
-			_super_hit(o, "l%d" % b.get_instance_id(), 24.0 * power(), Vector3(sign(o.global_position.x - goal.x + 0.01) * 7.0, 9.0, 0))
-		b.queue_free())
 
 
 ## E: «Экспресс» — гудок, и поезд мчится через весь экран, сбивая всех на пути.

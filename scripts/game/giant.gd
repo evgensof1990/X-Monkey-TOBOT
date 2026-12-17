@@ -22,6 +22,7 @@ var twins := false      # Тобот Твинс: братья соединили
 var _aura: Node3D
 var _aura_light: OmniLight3D
 var _inner: Node3D
+var _rig: MechRig
 const BUILD_TIME := 1.4
 
 
@@ -32,7 +33,8 @@ func setup(crew: Array) -> void:
 	jumper = crew[2] if crew.size() > 2 else driver
 	max_hp = 220.0 if crew.size() < 3 else 300.0
 	hp = max_hp
-	size = 1.8 if crew.size() < 3 else 2.05
+	# трое — по-настоящему огромный робот
+	size = 2.1 if crew.size() < 3 else 3.1
 	team = 0
 	heavy = true
 
@@ -67,7 +69,7 @@ func _ready() -> void:
 
 
 func chest() -> Vector3:
-	return global_position + Vector3(0, 2.4, 0)
+	return global_position + Vector3(0, 1.35 * size, 0)
 
 
 func take_hit(_attacker: Node, dmg: float, knock: Vector3, _launch: bool, _stun: float = 0.3) -> bool:
@@ -82,8 +84,8 @@ func take_hit(_attacker: Node, dmg: float, knock: Vector3, _launch: bool, _stun:
 	return true
 
 
-## Детальный 3D-робот со скелетом и анимациями (вместо прежнего робота из блоков).
-## Цвета: корпус — первого героя, броня — второго, акценты — третьего.
+## Тяжёлый боевой робот Centurion (самая мощная модель игры) в цветах тех, кто соединился:
+## двое — левая половина цвета первого, правая — второго; трое — ещё и ноги цвета третьего.
 func _build_mech(inner: Node3D) -> Dictionary:
 	_inner = inner
 	var key := "twins_combo" if twins else "giant"
@@ -92,51 +94,22 @@ func _build_mech(inner: Node3D) -> Dictionary:
 	var a: Dictionary = driver.data
 	var b: Dictionary = puncher.data
 	var c: Dictionary = members[2].data if members.size() > 2 else {"primary": Color("ffe14a")}
-	var d := {"id": "giant", "rig": key, "primary": a.primary, "secondary": b.primary, "accent": c.primary,
-		"eye": Color("7dfff0"), "scale": 1.0}
+	var cb: Color = b.primary
+	if twins or cb.is_equal_approx(a.primary):
+		# братья Твинс: один синий, другой красный — так и делим робота
+		cb = Color("e8322a") if (a.primary as Color).b > (a.primary as Color).r else Color("2a5ae8")
+	var d := {"id": "giant", "rig": key, "primary": a.primary, "secondary": cb, "accent": c.primary,
+		"eye": Color("7dfff0"), "scale": 1.0, "split": 2 if members.size() > 2 else 1}
 	var p := MechRig.build(inner, d)
-	_armor(p.mech as MechRig, a.primary, b.primary, c.primary)
+	var rig := p.mech as MechRig
+	_rig = rig
+	if rig.sk:
+		# сияющее «сердце» интеграции на груди
+		var chest := _attach(rig, "Spine2")
+		if chest:
+			var core := Models.sph(chest, 0.06, Vector3(0, 0.12, 0.2), Models.glow(Color("7dfff0"), 3.0))
+			core.name = "core"
 	return p
-
-
-## Дополнительная броня на костях скелета: она двигается вместе с руками и головой.
-func _armor(rig: MechRig, ca: Color, cb: Color, cc: Color) -> void:
-	if rig.sk == null:
-		return
-	var gold := Models.mat(Color("ffd23a"), 0.85, 0.25, 0.2)
-	var steel := Models.mat(Color("5a606a"), 0.85, 0.3)
-	var glow := Models.glow(Color("7dfff0"), 3.0)
-	var pb := Models.paint(cb)
-	var pc := Models.paint(cc)
-	for side in ["Left", "Right"]:
-		var sh := _attach(rig, side + "Arm")
-		if sh:
-			# наплечник второго героя с золотой каймой
-			Models.sph(sh, 0.16, Vector3(0, 0.05, 0), pb, Vector3(1.3, 0.8, 1.3))
-			Models.torus(sh, 0.16, 0.2, Vector3(0, 0.02, 0), gold)
-		var fa := _attach(rig, side + "ForeArm")
-		if fa:
-			Models.box(fa, Vector3(0.1, 0.18, 0.1), Vector3(0, 0.1, 0), pc)
-			Models.sph(fa, 0.035, Vector3(0, 0.12, 0.055), glow)
-		var leg := _attach(rig, side + "Leg")
-		if leg:
-			Models.box(leg, Vector3(0.12, 0.2, 0.13), Vector3(0, 0.12, 0.02), pb)
-	var chest := _attach(rig, "Spine2")
-	if chest:
-		# сияющее «сердце» интеграции и ракетные ранцы на спине
-		var star := Models.sph(chest, 0.07, Vector3(0, 0.08, 0.14), glow)
-		star.name = "core"
-		Models.torus(chest, 0.07, 0.095, Vector3(0, 0.08, 0.13), gold, Vector3(PI / 2, 0, 0))
-		for s in [-1.0, 1.0]:
-			Models.cyl(chest, 0.05, 0.22, Vector3(0.08 * s, 0.05, -0.15), steel)
-			Models.cyl(chest, 0.04, 0.03, Vector3(0.08 * s, -0.07, -0.15), Models.glow(Color("ffb020"), 4.0))
-			# крылья-антенны цвета первого героя
-			Models.box(chest, Vector3(0.28, 0.04, 0.08), Vector3(0.2 * s, 0.16, -0.15), Models.paint(ca), Vector3(0, 0, 0.5 * s))
-	var head := _attach(rig, "Head")
-	if head:
-		Models.box(head, Vector3(0.03, 0.12, 0.1), Vector3(0, 0.17, 0), gold, Vector3(0.3, 0, 0))
-		for s in [-1.0, 1.0]:
-			Models.cyl(head, 0.01, 0.12, Vector3(0.06 * s, 0.17, -0.03), steel, Vector3(0, 0, -0.4 * s))
 
 
 func _attach(rig: MechRig, bone: String) -> Node3D:
@@ -209,6 +182,12 @@ func _aura_tick(dt: float) -> void:
 
 func _tick(dt: float) -> void:
 	_aura_tick(dt)
+	if members.size() > 2 and _rig and _rig.sk:
+		# ноги — цвета третьего героя: граница идёт по тазу робота
+		var hb := _rig.sk.find_bone("Hips")
+		if hb >= 0:
+			var hp_w := _rig.sk.global_transform * _rig.sk.get_bone_global_pose(hb)
+			_rig.set_split_height(hp_w.origin.y - 0.25 * size)
 	if build_t > 0.0:
 		build_t -= dt
 		vel = Vector3.ZERO

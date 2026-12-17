@@ -246,7 +246,7 @@ func _check_heroes() -> void:
 			if blast > 0.0:
 				_explode()
 			else:
-				h.take_hit(owner_n, dmg * float(Game.diff().enemy_dmg), Vector3(vel.x, 0, vel.z).normalized() * 3.0, false, 0.3)
+				h.take_hit(owner_n if is_instance_valid(owner_n) else null, dmg * float(Game.diff().enemy_dmg), Vector3(vel.x, 0, vel.z).normalized() * 3.0, false, 0.3)
 				if freeze > 0.0 and h is Hero:
 					IceHazard.freeze(level, h, 0.0, freeze)
 				Fx.spark(level, global_position, col, 0.6)

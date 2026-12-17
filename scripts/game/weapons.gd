@@ -17,6 +17,7 @@ const DEFS := {
 	"sonic": {"name": "ЗВУКОВАЯ ПУШКА", "short": "Звук", "ammo": 12, "max": 24, "cd": 0.6, "col": Color("7ad8ff"), "snd": "sonic"},
 	"harpoon": {"name": "ГАРПУН-БЛАСТЕР", "short": "Гарпун", "ammo": 20, "max": 40, "cd": 0.35, "col": Color("ffe8a0"), "snd": "blaster"},
 	"shock": {"name": "ЭЛЕКТРОРАЗРЯД", "short": "Молния", "ammo": 10, "max": 20, "cd": 0.6, "col": Color("c8f0ff"), "snd": "zap"},
+	"cannon": {"name": "ПУШКА ТОБОТА", "short": "Пушка", "ammo": -1, "max": -1, "cd": 0.24, "col": Color("ffd23a"), "snd": "blaster"},
 	"hose": {"name": "ПОЖАРНЫЙ ВОДОМЁТ", "short": "Вода", "ammo": -1, "max": -1, "cd": 0.06, "col": Color("8ad0ff"), "snd": ""},
 }
 
@@ -75,7 +76,7 @@ func tick(dt: float) -> void:
 		next()
 	if cur == "" or cd > 0.0:
 		return
-	var want: bool = Pads.held(hero.device, "fire") if cur in ["blaster", "hose", "harpoon"] else Pads.just(hero.device, "fire")
+	var want: bool = Pads.held(hero.device, "fire") if cur in ["blaster", "hose", "harpoon", "cannon"] else Pads.just(hero.device, "fire")
 	if not want:
 		return
 	if int(ammo.get(cur, 0)) == 0:
@@ -107,10 +108,11 @@ func aim_dir() -> Vector3:
 			continue
 		var d: Vector3 = e.chest() - from
 		var dist := d.length()
-		if dist > 16.0 or dist < 0.3:
+		var far := 20.0 if cur == "cannon" else 16.0
+		if dist > far or dist < 0.3:
 			continue
 		var cosv := d.normalized().dot(base.normalized())
-		if cosv < 0.8:
+		if cosv < (0.55 if cur == "cannon" else 0.8):
 			continue
 		var sc := dist * (2.0 - cosv)
 		if sc < best_score:
@@ -131,6 +133,9 @@ func shoot() -> void:
 		ammo[cur] = int(ammo[cur]) - 1
 	var dir := aim_dir()
 	var from: Vector3 = hero.chest() + dir * 0.7
+	var mz: Vector3 = hero.gun_muzzle()
+	if mz != Vector3.INF:
+		from = mz
 	var wet: bool = bool(level.get("underwater"))
 	var col: Color = d.col
 	var snd := String(d.snd)
@@ -140,6 +145,12 @@ func shoot() -> void:
 		hero.facing = 1 if dir.x > 0 else -1
 	var pw: float = hero.power()
 	match cur:
+		"cannon":
+			# пушка тобота: стреляет и из машины (с капота), и роботом
+			var muzzle := from
+			if hero.state == Fighter.S.CAR:
+				muzzle = hero.global_position + Vector3(0, 0.8, 0) + dir * 1.6
+			Shot.fire(level, muzzle, dir, {"kind": "bolt", "dmg": 13.0 * pw, "speed": 30.0, "col": col, "owner": hero, "water": wet, "life": 0.8})
 		"blaster":
 			Shot.fire(level, from, dir, {"kind": "bolt", "dmg": 7.0 * pw, "speed": 26.0, "col": col, "owner": hero, "water": wet})
 		"rocket":

@@ -6,17 +6,42 @@ uniform vec4 wall : source_color = vec4(0.55, 0.32, 0.24, 1.0);
 uniform vec4 roof : source_color = vec4(0.2, 0.2, 0.21, 1.0);
 uniform vec4 glass : source_color = vec4(0.08, 0.11, 0.14, 1.0);
 uniform int style = 0;   // 0 кирпич, 1 бетонные панели, 2 стеклянный офис, 3 камень
+// Режим «Максимум»: dusk — вечер (горит больше окон и витрин, ярче), bump — рельеф
+// (швы кирпича, утопленные окна, карнизы) через наклон нормали по «высоте» узора.
+uniform float dusk = 0.0;
+uniform float bump = 0.0;
+uniform float wet = 0.0;
 
 varying vec3 wp;
 varying vec3 wn;
 varying float seed;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Хеш без sin(): sin больших чисел на видеокартах неточен, и окна «рябили» по пикселям.
+float hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+// Рельеф без текстуры нормалей: наклоняем нормаль по производным «высоты» h на экране
+// (метод «surface gradient»). pos и n — в пространстве камеры.
+vec3 bump_normal(vec3 n, vec3 pos, float h) {
+	vec3 dpdx = dFdx(pos);
+	vec3 dpdy = dFdy(pos);
+	vec3 r1 = cross(dpdy, n);
+	vec3 r2 = cross(n, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+	return normalize(abs(det) * n - grad);
+}
+
+// Плавный шов: 0 на шве, 1 в середине кирпича/панели (плавно — чтобы рельеф не «искрил»).
+float groove(float f, float w) { return smoothstep(0.0, w, min(f, 1.0 - f)); }
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	seed = fract(sin(dot(NODE_POSITION_WORLD.xz, vec2(12.9898, 78.233))) * 43758.5453) * 100.0;
+	seed = hash(NODE_POSITION_WORLD.xz * 0.37) * 100.0;
 }
 
 void fragment() {
@@ -26,6 +51,7 @@ void fragment() {
 	float rough = 0.85;
 	float metal = 0.0;
 	vec3 emit = vec3(0.0);
+	float hgt = 0.0;    // «высота» узора в метрах: швы и окна — вглубь
 	if (wn.y > 0.5) {
 		// крыша: битум с гравием и швами
 		float n = noise3(wp * 0.9);
@@ -49,16 +75,19 @@ void fragment() {
 			c *= 0.88 + 0.24 * id;
 			float mortar = max(step(fract(uu), 0.07), step(fract(y / bh), 0.14));
 			c = mix(c, vec3(0.62, 0.6, 0.56), mortar * 0.55 * detail);
+			hgt += 0.012 * groove(fract(uu), 0.06) * groove(fract(y / bh), 0.12);
 		} else if (style == 1) {
 			float pu = fract(u / 3.2);
 			float pv = fract((y - 2.6) / 2.3);
 			if (pu < 0.012 || pv < 0.02) c *= 0.72;
+			hgt += 0.02 * groove(pu, 0.025) * groove(pv, 0.04);
 			c *= 0.92 + 0.12 * hash(floor(vec2(u / 3.2, y / 2.3)) + seed);
 		} else if (style == 3) {
 			float row = floor(y / 0.55);
 			float uu = u / 1.3 + 0.37 * mod(row, 3.0);
 			c *= 0.9 + 0.16 * hash(vec2(floor(uu), row) + seed);
 			if (fract(uu) < 0.02 || fract(y / 0.55) < 0.04) c *= mix(1.0, 0.78, detail);
+			hgt += 0.015 * groove(fract(uu), 0.04) * groove(fract(y / 0.55), 0.08);
 		}
 		float ground = 2.6;
 		float fh = 2.3;
@@ -75,6 +104,8 @@ void fragment() {
 			if (office) {
 				c = mix(c, c * 0.55, step(fv, 0.14));
 			}
+			// окно утоплено в стену: плавный откос по краю проёма
+			hgt -= 0.1 * smoothstep(0.0, 0.04, min(fu - wu.x + 0.035, wu.y + 0.035 - fu)) * smoothstep(0.0, 0.05, min(fv - wv.x + 0.04, wv.y + 0.03 - fv));
 			if (frame && !win) {
 				c = office ? vec3(0.2, 0.22, 0.24) : vec3(0.78, 0.76, 0.72) * (style == 0 ? 0.95 : 0.8);
 			}
@@ -86,6 +117,7 @@ void fragment() {
 				c = glass.rgb * (0.8 + 0.4 * r);
 				rough = 0.22;
 				metal = 0.6;
+				if (bump > 0.0) { c *= 0.6; rough = 0.08; metal = 0.0; }   // стекло — не металл: отражает по Френелю
 				// переплёт рамы
 				if (!office && abs(fu - 0.5) < 0.012) { c = vec3(0.75); rough = 0.6; metal = 0.0; }
 				if (r < 0.2 && !office) {
@@ -93,9 +125,12 @@ void fragment() {
 					c = vec3(0.78, 0.74, 0.64);
 					rough = 0.7;
 					metal = 0.0;
-				} else if (r > 0.9) {
-					emit = vec3(1.0, 0.82, 0.5) * 0.35;
-					c = vec3(0.5, 0.42, 0.3);
+				} else if (r > mix(0.9, 0.66, dusk)) {
+					// горящее окно: тёплый свет квартир, иногда холодный — офисы и телевизоры
+					vec3 lc = hash(vec2(cell, seed + 9.0)) > 0.8 ? vec3(0.7, 0.85, 1.0) : vec3(1.0, 0.78, 0.45);
+					emit = lc * mix(0.35, 0.45 + 0.4 * hash(vec2(seed, cell)), dusk) * (0.75 + 0.25 * smoothstep(0.0, 0.5, fv));
+					c = mix(vec3(0.5, 0.42, 0.3), vec3(0.3, 0.2, 0.12), dusk);
+					emit *= mix(vec3(1.0), vec3(1.0, 0.75, 0.45), dusk);
 					metal = 0.2;
 				}
 			}
@@ -115,13 +150,15 @@ void fragment() {
 				c = glass.rgb * 1.2;
 				rough = 0.2;
 				metal = 0.55;
+				if (bump > 0.0) { rough = 0.08; metal = 0.0; }
 				if (fu2 > 0.68 && fu2 < 0.88 && y < 1.9) {
 					c = vec3(0.16, 0.12, 0.1);   // дверь
 					rough = 0.5;
 					metal = 0.1;
 				}
-				if (rs > 0.55 && y > 0.6 && y < 1.6) {
-					emit = vec3(1.0, 0.9, 0.7) * 0.12;
+				if (rs > mix(0.55, 0.25, dusk) && y > 0.6 && y < 1.6) {
+					emit = vec3(1.0, 0.7 + 0.15 * rs, 0.4 + 0.2 * rs) * mix(0.12, 0.4, dusk) * (0.7 + 0.6 * smoothstep(1.6, 0.6, y));
+					c = mix(c, vec3(0.2, 0.15, 0.1), dusk);
 				}
 			} else if (y > 2.02 && y < 2.45) {
 				// маркиза: полоски цвета магазина
@@ -133,6 +170,11 @@ void fragment() {
 			c *= 1.0 - 0.3 * smoothstep(1.2, 0.0, y) * (0.5 + n);
 		}
 	}
+	// после дождя: стены темнее у земли, всё чуть глянцевее
+	float damp = wet * (0.35 + 0.65 * smoothstep(1.5, 0.0, wp.y));
+	c *= 1.0 - 0.3 * damp;
+	rough = mix(rough, rough * 0.55, damp);
+	if (bump > 0.0) NORMAL = bump_normal(NORMAL, VERTEX, hgt * bump * detail);
 	ALBEDO = c;
 	EMISSION = emit;
 	ROUGHNESS = rough;

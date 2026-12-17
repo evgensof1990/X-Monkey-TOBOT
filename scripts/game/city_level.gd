@@ -63,6 +63,10 @@ var _gang_t := 25.0
 var _supply_t := 30.0
 var _ram_cd := {}
 var _boss_intro_t := 0.0
+## Кинопролёт в начале раунда (режим «Максимум»): камера с уровня улицы поднимается
+## над перекрёстком и переходит в обычный вид сверху.
+const FLY_T := 5.5
+var _fly_t := 0.0
 
 
 func _ready() -> void:
@@ -76,6 +80,7 @@ func _ready() -> void:
 	continues_left = int(Game.diff().continues)
 	_env()
 	map = CityMap.new()
+	map.look_max = Game.gfx_max()
 	map.build(self)
 	traffic = CityTraffic.new()
 	traffic.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -95,6 +100,8 @@ func _ready() -> void:
 			hh.weapons.give("cannon")
 	focus = cp_pos
 	_update_camera(1.0)
+	if Game.gfx_max():
+		_fly_t = FLY_T
 	hud = HudScript.new()
 	hud.level = self
 	add_child(hud)
@@ -107,24 +114,13 @@ func _ready() -> void:
 	var first := clampi(start_wave - 1, 0, MISSIONS.size() - 1) if start_wave > 0 else 0
 	if start_at_boss:
 		first = MISSIONS.size() - 1
-	get_tree().create_timer(1.6, false).timeout.connect(func(): _start_mission(first))
+	get_tree().create_timer(1.6 + (FLY_T if _fly_t > 0.0 else 0.0), false).timeout.connect(func(): _start_mission(first))
 
 
 # ------------------------------------------------------------------ МИР
 
 func _env() -> void:
-	# чистый ясный город: без дымки и тумана, яркое небо
-	var env := Stage.make_env(Color("4f8fd8"), Color("a9d2f5"), 0.55, Color("6f9ccc"), Color("e2e8ec"))
-	env.background_mode = Environment.BG_SKY
-	env.fog_enabled = false
-	env.glow_intensity = 0.35
-	env.adjustment_enabled = false
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := Stage.make_sun(self, Vector3(deg_to_rad(-48), deg_to_rad(-30), 0), 1.35, Color("fff4e0"))
-	sun.light_energy = 1.3
-	sun.directional_shadow_max_distance = 60.0
+	CityLook.setup(self, Game.gfx_max())
 
 
 func _build_ui() -> void:
@@ -281,6 +277,16 @@ func _update_camera(dt: float) -> void:
 		shake_t -= dt
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_amp * (shake_t / 0.3)
 	cam.look_at(focus + Vector3(0, 0.5, 0) + off * 0.5, Vector3.UP)
+	if _fly_t > 0.0:
+		_fly_t = maxf(0.0, _fly_t - minf(dt, 0.1))
+		var u := smoothstep(0.0, 1.0, 1.0 - _fly_t / FLY_T)
+		# дуга: низко по улице к перекрёстку, потом вверх
+		var p0 := cp_pos + Vector3(-1.2, 1.7, 30.0)
+		var p1 := cp_pos + Vector3(6.0, 6.0, 16.0)
+		var pos := p0.lerp(p1, u).lerp(p1.lerp(target, u), u)
+		var look := (cp_pos + Vector3(0, 2.2, -18.0)).lerp(focus + Vector3(0, 0.5, 0), u)
+		cam.position = pos
+		cam.look_at(look, Vector3.UP)
 
 
 ## Держим бойцов вне домов, в городе и (во время боя с кайдзю) на площади.

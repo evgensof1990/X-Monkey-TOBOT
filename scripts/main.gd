@@ -21,6 +21,11 @@ func _ready() -> void:
 	Game.main = self
 	var args := OS.get_cmdline_user_args()
 	_setup_shots(args)
+	# --gfx=3 — запустить с выбранным качеством графики (0..3), не меняя настройки
+	for ag in args:
+		if String(ag).begins_with("--gfx="):
+			Game.gfx = clampi(int(String(ag).substr(6)), 0, Game.GFX.size() - 1)
+			Game.apply_gfx()
 	if args.has("--smoke"):
 		# Автотест: два героя-бота сразу на уровне.
 		Pads.virtual[100] = {}

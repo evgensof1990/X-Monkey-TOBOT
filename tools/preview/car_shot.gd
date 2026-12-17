@@ -4,7 +4,7 @@ var f := 0
 
 
 func _ready() -> void:
-	var ids := ["TB", "TR", "B", "H", "L", "P"]
+	var ids := ["L", "TB", "B"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("heroes="):
 			ids = Array(a.substr(7).split(","))

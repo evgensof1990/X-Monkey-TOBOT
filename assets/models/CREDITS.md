@@ -103,4 +103,4 @@
 * `robots/a_sleek.glb` (Тобот A) — "Robot Police Unit (animated)" by Jungle Jim (https://sketchfab.com/jungle_jim), CC BY 4.0. Перекрашивается в сине-белый в игре; надписи POLICE на груди и плечах убраны (удалены буквы-полигоны). (Соединённые братья Твинс теперь — большой вариант модели братьев `robots/twin.glb`.)
 * `cars/ioniq.glb` (машина Тобота A) — "Hyundai Ioniq 6" by Car2022 (https://sketchfab.com/Car2022), CC BY 4.0. Упрощена с 1,5 млн до 40 тыс. треугольников, кузов перекрашивается.
 * `robots/centurion.glb` (большой робот интеграции и слияние Твинс) — "Centurion Heavy Assault Mech" by Lagst (Sketchfab), Sketchfab Standard License. Кости переименованы под Mixamo, движения перенесены с X-12, перекрашивается в цвета тоботов.
-* `cars/firetruck.glb` (машина Огнеборца L) — "Firetruck Scania P124 (inventory progress)" by Firefighter Vision (Sketchfab), CC BY-NC 4.0 (http://creativecommons.org/licenses/by-nc/4.0/) — только некоммерческое использование. Фотоскан: убрана земля, упрощён с 881 тыс. до 70 тыс. треугольников.
+

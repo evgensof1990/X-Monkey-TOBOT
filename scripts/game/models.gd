@@ -593,6 +593,7 @@ const CAR_MODELS := {
 	"train": "res://assets/models/cars/train.glb",
 	"griffon": "res://assets/models/cars/griffon.glb",
 	"ioniq": "res://assets/models/cars/ioniq.glb",
+	"firetruck": "res://assets/models/cars/firetruck.glb",
 }
 
 
@@ -917,7 +918,7 @@ static func build_car(root: Node3D, d: Dictionary) -> Dictionary:
 			box(heli, Vector3(0.12, 0.06, 0.04), Vector3(0, 0.5, 1.08), ml)
 			rotors = [main, tail]
 		"firetruck":
-			# своя пожарная машина: кабина, закрытый кузов с отсеками-шторками, лестница на крыше
+			# запасная своя пожарная машина (если нет файла модели): кабина, закрытый кузов с отсеками-шторками, лестница на крыше
 			var red := paint(Color("d81e24"))
 			var white := paint(Color("f2f2ee"))
 			var yel := glow(Color("ffd21a"), 0.6)

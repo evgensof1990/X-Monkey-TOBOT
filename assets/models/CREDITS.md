@@ -104,3 +104,4 @@
 * `cars/ioniq.glb` (машина Тобота A) — "Hyundai Ioniq 6" by Car2022 (https://sketchfab.com/Car2022), CC BY 4.0. Упрощена с 1,5 млн до 40 тыс. треугольников, кузов перекрашивается.
 * `robots/centurion.glb` (большой робот интеграции и слияние Твинс) — "Centurion Heavy Assault Mech" by Lagst (Sketchfab), Sketchfab Standard License. Кости переименованы под Mixamo, движения перенесены с X-12, перекрашивается в цвета тоботов.
 
+* `cars/firetruck.glb` (машина Огнеборца L) — "Mitsubishi Fuso Canter Crew Cab FireTruck" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0. Упрощена с 2,2 млн до 88 тыс. треугольников, салон убран.

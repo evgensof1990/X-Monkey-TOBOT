@@ -1,3 +1,6 @@
 * text=auto eol=lf
 *.wav binary
 *.ttf binary
+*.bat text eol=crlf
+*.uasset binary
+*.umap binary

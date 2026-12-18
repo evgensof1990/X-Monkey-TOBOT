@@ -1,0 +1,512 @@
+﻿#include "Game/XMTHero.h"
+#include "Game/XMTDirector.h"
+#include "Game/XMTFx.h"
+#include "Game/XMTMonkey.h"
+#include "Core/XMTAssets.h"
+#include "Core/XMTGameInstance.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+AXMTHero::AXMTHero()
+{
+	Team = 0;
+}
+
+void AXMTHero::Init(int32 InHeroIndex, int32 InPlayerIndex, int32 InLives)
+{
+	HeroIndex = InHeroIndex;
+	PlayerIndex = InPlayerIndex;
+	Lives = InLives;
+	const FXMTHeroDef& D = Def();
+	MaxHP = D.HP;
+	HP = MaxHP;
+	GetCharacterMovement()->MaxWalkSpeed = D.Speed * 100.f;
+	SetupVisual(D.Rig, 185.f * D.Size, D.Primary);
+	SuperMeter = 30.f;
+
+	// Машина: все детали модели из папки машины, подогнанные под длину ~3.4 м
+	TArray<UStaticMesh*> Meshes = XMTAssets::StaticMeshes(D.Car);
+	FBox Total(ForceInit);
+	for (UStaticMesh* M : Meshes)
+	{
+		Total += M->GetBoundingBox();
+	}
+	if (Meshes.Num() > 0 && Total.IsValid)
+	{
+		const FVector Size = Total.GetSize();
+		const float Len = FMath::Max(Size.X, Size.Y);
+		const float Scale = 340.f * D.Size / FMath::Max(Len, 1.f);
+		const float Yaw = Size.Y > Size.X ? 90.f : 0.f;
+		const float HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+		for (UStaticMesh* M : Meshes)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(M);
+			C->SetupAttachment(GetCapsuleComponent());
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetRelativeScale3D(FVector(Scale));
+			const FVector Center = Total.GetCenter();
+			C->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+			C->SetRelativeLocation(FRotator(0.f, Yaw, 0.f).RotateVector(FVector(-Center.X, -Center.Y, 0.f) * Scale)
+				+ FVector(0.f, 0.f, -HalfHeight - Total.Min.Z * Scale));
+			C->SetVisibility(false);
+			C->RegisterComponent();
+			CarParts.Add(C);
+		}
+	}
+}
+
+void AXMTHero::AddSuper(float Amount)
+{
+	SuperMeter = FMath::Clamp(SuperMeter + Amount, 0.f, 100.f);
+}
+
+AXMTFighter* AXMTHero::NearestEnemy(float MaxDist) const
+{
+	AXMTFighter* Best = nullptr;
+	float BestD = MaxDist;
+	for (TActorIterator<AXMTFighter> It(GetWorld()); It; ++It)
+	{
+		AXMTFighter* F = *It;
+		if (F->Team == Team || !F->IsAlive())
+		{
+			continue;
+		}
+		const float D = FVector::Dist2D(F->GetActorLocation(), GetActorLocation());
+		if (D < BestD)
+		{
+			BestD = D;
+			Best = F;
+		}
+	}
+	return Best;
+}
+
+void AXMTHero::HitFighter(AXMTFighter* F, float Damage, float Knock, float Lift, bool bDown, float Stun)
+{
+	if (!F)
+	{
+		return;
+	}
+	FXMTHit Hit;
+	Hit.Damage = Damage * Def().Power;
+	Hit.Dir = (F->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	Hit.Knock = Knock;
+	Hit.Lift = Lift;
+	Hit.bKnockDown = bDown;
+	Hit.Stun = Stun;
+	Hit.Source = this;
+	if (F->ReceiveHit(Hit))
+	{
+		const FVector P = F->GetActorLocation() + FVector(0.f, 0.f, 40.f) - Hit.Dir * 30.f;
+		AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, P, FMath::Lerp(Def().Primary, FLinearColor::White, 0.5f), bDown ? 0.9f : 0.55f, 0.18f);
+		HitStop(bDown ? 0.09f : 0.05f);
+		F->HitStop(bDown ? 0.09f : 0.05f);
+		AddSuper(bDown ? 5.f : 3.f);
+		if (AXMTDirector* Dir = Director())
+		{
+			Dir->Shake(bDown ? 9.f : 4.f);
+		}
+		XMTAssets::PlaySfx(this, bDown ? TEXT("kick") : (FMath::RandBool() ? TEXT("punch") : TEXT("punch2")), 0.8f);
+	}
+}
+
+void AXMTHero::DoAttack()
+{
+	if (bCar)
+	{
+		return;
+	}
+	if (GetCharacterMovement()->IsFalling())
+	{
+		PendingAttack = 3;
+		PlayAnim(TEXT("kick"), false, 1.5f);
+		AttackHitTime = 0.12f;
+		ActionLock = 0.35f;
+		return;
+	}
+	if (ComboWindow <= 0.f)
+	{
+		ComboStep = 0;
+	}
+	PendingAttack = ComboStep;
+	static const TCHAR* Names[3] = { TEXT("punch"), TEXT("punch2"), TEXT("kick") };
+	const float Rate = 1.35f + (Def().Speed - 5.f) * 0.12f;
+	const float Len = PlayAnim(Names[ComboStep], false, Rate);
+	AttackHitTime = ComboStep == 2 ? 0.2f : 0.13f;
+	ActionLock = FMath::Clamp(Len * 0.55f, 0.24f, 0.5f);
+	ComboWindow = ActionLock + 0.35f;
+	ComboStep = (ComboStep + 1) % 3;
+	XMTAssets::PlaySfx(this, TEXT("whoosh"), 0.35f, 0.15f);
+
+	// небольшой шаг вперёд с ударом — ощущение веса
+	LaunchCharacter(GetActorForwardVector() * (PendingAttack == 2 ? 380.f : 220.f), true, false);
+}
+
+void AXMTHero::ResolveAttack()
+{
+	const float S = Def().Size;
+	const bool bFinisher = PendingAttack >= 2;
+	const TArray<AXMTFighter*> Targets = FindTargets(75.f * S, 80.f * S);
+	for (AXMTFighter* F : Targets)
+	{
+		if (bFinisher)
+		{
+			HitFighter(F, 14.f, 650.f, 280.f, true, 0.6f);
+		}
+		else
+		{
+			HitFighter(F, 8.f, 160.f, 0.f, false, 0.4f);
+		}
+	}
+	PendingAttack = -1;
+}
+
+void AXMTHero::SetCar(bool bOn)
+{
+	if (CarParts.Num() == 0 || bOn == bCar)
+	{
+		return;
+	}
+	bCar = bOn;
+	for (UStaticMeshComponent* C : CarParts)
+	{
+		C->SetVisibility(bOn);
+	}
+	GetMesh()->SetHiddenInGame(bOn);
+	GetCharacterMovement()->MaxWalkSpeed = Def().Speed * 100.f * (bOn ? 1.8f : 1.f);
+	GetCharacterMovement()->RotationRate = FRotator(0.f, bOn ? 420.f : 1080.f, 0.f);
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation(), Def().Primary, 1.4f, 0.35f);
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0, 0, 88.f), Def().Primary, 1.2f, 0.45f);
+	XMTAssets::PlaySfx(this, TEXT("transform"), 0.9f);
+	ActionLock = 0.25f;
+}
+
+void AXMTHero::StartSuper()
+{
+	if (SuperMeter < 100.f || SuperTime >= 0.f)
+	{
+		return;
+	}
+	SetCar(false);
+	SuperMeter = 0.f;
+	SuperTime = 0.f;
+	SuperTarget = NearestEnemy(900.f);
+	SuperDir = GetActorForwardVector().GetSafeNormal2D();
+	InvulnTimer = 2.f;
+	ActionLock = 1.2f;
+	XMTAssets::PlaySfx(this, TEXT("super"), 1.f);
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Pillar, GetActorLocation(), Def().Primary, 1.6f, 0.6f);
+	if (AXMTDirector* Dir = Director())
+	{
+		Dir->ShowSuperBanner(this);
+	}
+
+	switch (Def().Super)
+	{
+	case EXMTSuper::TerraTooth:
+		PlayAnim(TEXT("punch2"), false, 0.6f);
+		if (SuperTarget.IsValid())
+		{
+			SuperFx = AXMTFx::Spawn(GetWorld(), EXMTFxKind::Beam, GetActorLocation() + FVector(0, 0, 40.f),
+				FLinearColor(0.2f, 1.f, 0.3f), 0.25f, 1.1f, SuperTarget->GetActorLocation());
+		}
+		break;
+	case EXMTSuper::SpinDash:
+		Jump();
+		PlayAnim(TEXT("jump"), false, 1.2f);
+		if (SuperTarget.IsValid())
+		{
+			SuperDir = (SuperTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		}
+		break;
+	case EXMTSuper::Tickle:
+		PlayAnim(TEXT("cheer"), false, 1.5f);
+		XMTAssets::PlaySfx(this, TEXT("tickle"), 1.f);
+		break;
+	case EXMTSuper::SpeedKick:
+		PlayAnim(TEXT("kick"), false, 0.7f);
+		break;
+	default:
+		PlayAnim(TEXT("cheer"), false, 1.3f);
+		break;
+	}
+}
+
+void AXMTHero::TickSuper(float Dt)
+{
+	if (SuperTime < 0.f)
+	{
+		return;
+	}
+	const float Prev = SuperTime;
+	SuperTime += Dt;
+	auto Crossed = [&](float T) { return Prev < T && SuperTime >= T; };
+	const FLinearColor C = Def().Primary;
+	AXMTFighter* Target = SuperTarget.Get();
+
+	switch (Def().Super)
+	{
+	case EXMTSuper::TerraTooth:
+		if (Target && Target->IsAlive())
+		{
+			if (SuperFx.IsValid())
+			{
+				SuperFx->SetBeamEnd(Target->GetActorLocation());
+			}
+			if (Crossed(0.15f))
+			{
+				HitFighter(Target, 0.f, 0.f, 900.f, false, 1.5f);
+			}
+			if (Crossed(0.9f))
+			{
+				HitFighter(Target, 70.f, 300.f, 200.f, true, 1.f);
+				AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, Target->GetActorLocation(), FLinearColor(0.2f, 1.f, 0.3f), 2.2f, 0.5f);
+			}
+		}
+		if (SuperTime > 1.2f) SuperTime = -1.f;
+		break;
+
+	case EXMTSuper::SpinDash:
+		if (SuperTime > 0.2f && SuperTime < 0.85f)
+		{
+			LaunchCharacter(SuperDir * 1500.f + FVector(0, 0, 40.f), true, true);
+			GetMesh()->AddLocalRotation(FRotator(0.f, 0.f, Dt * 1400.f));
+			for (AXMTFighter* F : FindTargets(0.f, 140.f))
+			{
+				HitFighter(F, 40.f, 1400.f, 500.f, true, 1.f);
+			}
+			if (FMath::Fmod(SuperTime, 0.06f) < Dt)
+			{
+				AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation(), C, 0.8f, 0.25f, FVector::ZeroVector, false);
+			}
+		}
+		if (SuperTime >= 0.85f)
+		{
+			GetMesh()->SetRelativeRotation(FRotator(0.f, BaseYaw, 0.f));
+			SuperTime = -1.f;
+		}
+		break;
+
+	case EXMTSuper::Tickle:
+		if (Crossed(0.1f) && Target)
+		{
+			// молнией за спину злодея
+			const FVector Behind = Target->GetActorLocation() - (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D() * 90.f;
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation(), C, 1.f, 0.25f);
+			SetActorLocation(FVector(Behind.X, Behind.Y, GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+			SetActorRotation(FRotator(0.f, (Target->GetActorLocation() - Behind).Rotation().Yaw, 0.f));
+		}
+		if (Crossed(0.3f))
+		{
+			for (TActorIterator<AXMTMonkey> It(GetWorld()); It; ++It)
+			{
+				if (It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 520.f)
+				{
+					It->StartLaughing(4.5f);
+				}
+			}
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0, 0, 85.f), FLinearColor(1.f, 0.9f, 0.2f), 1.5f, 0.6f);
+		}
+		if (SuperTime > 0.8f) SuperTime = -1.f;
+		break;
+
+	case EXMTSuper::SpeedKick:
+		if (Crossed(0.35f))
+		{
+			if (Target)
+			{
+				SetActorRotation(FRotator(0.f, (Target->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.f));
+				if (AXMTMonkey* Mk = Cast<AXMTMonkey>(Target))
+				{
+					Mk->MakeBowlingBall(this);
+				}
+				HitFighter(Target, 55.f, 2600.f, 350.f, true, 1.f);
+			}
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation() + GetActorForwardVector() * 80.f, C, 1.8f, 0.35f);
+		}
+		if (SuperTime > 0.7f) SuperTime = -1.f;
+		break;
+
+	default:
+		if (Crossed(0.45f))
+		{
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0, 0, 85.f), C, 2.6f, 0.7f);
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation(), C, 2.4f, 0.5f);
+			for (TActorIterator<AXMTFighter> It(GetWorld()); It; ++It)
+			{
+				if (It->Team != Team && It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 650.f)
+				{
+					HitFighter(*It, 45.f, 900.f, 700.f, true, 1.f);
+				}
+			}
+			if (AXMTDirector* Dir = Director())
+			{
+				Dir->Shake(16.f);
+			}
+		}
+		if (SuperTime > 0.9f) SuperTime = -1.f;
+		break;
+	}
+}
+
+bool AXMTHero::ReceiveHit(const FXMTHit& Hit)
+{
+	if (bOut || SuperTime >= 0.f)
+	{
+		return false;
+	}
+	FXMTHit Scaled = Hit;
+	if (const UXMTGameInstance* GI = UXMTGameInstance::Get(this))
+	{
+		Scaled.Damage *= GI->DamageTakenScale();
+	}
+	if (bCar)
+	{
+		SetCar(false);
+	}
+	const bool bHit = Super::ReceiveHit(Scaled);
+	if (bHit)
+	{
+		XMTAssets::PlaySfx(this, TEXT("hurt"), 0.7f);
+		AddSuper(2.f);
+	}
+	return bHit;
+}
+
+void AXMTHero::OnKilled(AActor* Killer)
+{
+	XMTAssets::PlaySfx(this, TEXT("ko"), 1.f);
+	Lives -= 1;
+	RespawnTimer = 2.5f;
+	if (Lives <= 0)
+	{
+		bOut = true;
+	}
+}
+
+void AXMTHero::Revive()
+{
+	HP = MaxHP;
+	DownTimer = 0.f;
+	StunTimer = 0.f;
+	InvulnTimer = 2.5f;
+	bOut = false;
+	PlayAnim(TEXT("getup"), false, 1.2f);
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Pillar, GetActorLocation(), Def().Primary, 1.2f, 0.8f);
+}
+
+void AXMTHero::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// сверху понемногу копится шкала суперудара
+	if (IsAlive())
+	{
+		AddSuper(DeltaSeconds * 2.f);
+	}
+
+	if (!IsAlive())
+	{
+		if (!bOut && RespawnTimer > 0.f)
+		{
+			RespawnTimer -= DeltaSeconds;
+			if (RespawnTimer <= 0.f)
+			{
+				Revive();
+			}
+		}
+		return;
+	}
+
+	ComboWindow = FMath::Max(0.f, ComboWindow - DeltaSeconds);
+
+	// удар засчитывается в середине движения
+	if (PendingAttack >= 0 && AttackHitTime >= 0.f)
+	{
+		AttackHitTime -= DeltaSeconds;
+		if (AttackHitTime < 0.f)
+		{
+			ResolveAttack();
+		}
+	}
+
+	TickSuper(DeltaSeconds);
+
+	const bool bCanAct = !IsBusy() && SuperTime < 0.f;
+
+	// движение: стик вверх — вглубь экрана (это -Y)
+	if (!IsDown() && StunTimer <= 0.f && SuperTime < 0.f)
+	{
+		const float MoveScale = ActionLock > 0.f && !bCar ? 0.15f : 1.f;
+		const FVector Dir(Pad.Move.X, -Pad.Move.Y, 0.f);
+		if (!Dir.IsNearlyZero())
+		{
+			AddMovementInput(Dir.GetClampedToMaxSize(1.f), MoveScale);
+		}
+	}
+
+	if (Pad.bSuper && SuperMeter >= 100.f && !IsDown() && SuperTime < 0.f)
+	{
+		StartSuper();
+	}
+	else if (Pad.bTransform && bCanAct)
+	{
+		SetCar(!bCar);
+	}
+	else if (Pad.bJump && bCanAct && !bCar && !GetCharacterMovement()->IsFalling())
+	{
+		Jump();
+		XMTAssets::PlaySfx(this, TEXT("jump"), 0.5f);
+		PlayAnim(TEXT("jump"), false, 0.9f);
+	}
+	if (Pad.bAttack)
+	{
+		bQueuedAttack = true;
+	}
+	if (bQueuedAttack && bCanAct)
+	{
+		bQueuedAttack = false;
+		DoAttack();
+	}
+	else if (bQueuedAttack && ActionLock <= 0.f)
+	{
+		bQueuedAttack = false;
+	}
+
+	// машина сбивает злодеев на ходу
+	if (bCar)
+	{
+		const float Speed = GetVelocity().Size2D();
+		for (auto It = RamCooldown.CreateIterator(); It; ++It)
+		{
+			It.Value() -= DeltaSeconds;
+			if (It.Value() <= 0.f || !It.Key().IsValid())
+			{
+				It.RemoveCurrent();
+			}
+		}
+		if (Speed > 350.f)
+		{
+			for (AXMTFighter* F : FindTargets(80.f, 130.f))
+			{
+				if (!RamCooldown.Contains(F))
+				{
+					RamCooldown.Add(F, 0.6f);
+					HitFighter(F, 12.f, 900.f, 350.f, true, 0.6f);
+				}
+			}
+		}
+	}
+
+	if (SuperTime < 0.f)
+	{
+		UpdateLocomotion();
+	}
+	Pad.bAttack = Pad.bJump = Pad.bSuper = Pad.bTransform = false;
+}

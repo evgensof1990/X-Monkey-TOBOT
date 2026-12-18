@@ -7,3 +7,10 @@ export/
 
 # текстуры, которые Godot сам достаёт из .glb при импорте
 assets/models/**/*_Image_*
+
+# Unreal
+Unreal/**/Binaries/
+Unreal/**/Intermediate/
+Unreal/**/Saved/
+Unreal/**/DerivedDataCache/
+Unreal/**/Content/XMT/

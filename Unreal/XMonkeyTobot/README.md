@@ -9,8 +9,8 @@
 
 ## Что нужно на компьютере (Windows, один раз)
 
-1. **Epic Games Launcher** → вкладка Unreal Engine → Library → «+» → **Unreal Engine 5.8**
-   (подойдёт и 5.7). Это около 60 ГБ.
+1. **Epic Games Launcher** → вкладка Unreal Engine → Library → «+» → **Unreal Engine 5.9**
+   (подойдёт и 5.8). Это около 60 ГБ.
 2. **Visual Studio 2022 Community** (бесплатно): https://visualstudio.microsoft.com/ru/vs/community/
    В установщике отметьте:
    * «Разработка игр на C++» (Game development with C++), справа внутри неё — **Unreal Engine installer**
@@ -19,6 +19,10 @@
    Сама Visual Studio открываться не будет — Unreal использует её только чтобы собрать игру.
 3. Скачать репозиторий: на GitHub зелёная кнопка **Code → Download ZIP**, распаковать,
    например, в `C:\Games\x-monkey-tobot`. Путь лучше без русских букв и пробелов.
+
+Если при открытии проекта появляется ошибка «Some Platforms were skipped due to invalid SDK setup: Win64»
+и «Unexpected ProjectFileFormat 'Default'» — значит, Visual Studio с C++ ещё не установлена
+(или установлена без нужных галочек из пункта 2). После установки перезагрузите компьютер.
 
 ## Первый запуск
 

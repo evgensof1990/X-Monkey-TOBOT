@@ -18,11 +18,12 @@ Content/XMT и откройте проект снова.
 import os
 import unreal
 
-SETUP_VERSION = 1
+SETUP_VERSION = 2
 
 PROJECT_DIR = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
 REPO_ASSETS = os.path.normpath(os.path.join(PROJECT_DIR, "..", "..", "assets"))
 MARKER = os.path.join(PROJECT_DIR, "Saved", "xmt_setup_v%d.done" % SETUP_VERSION)
+REPORT = os.path.join(PROJECT_DIR, "Saved", "XMT_report.txt")
 
 # Какие модели нужны игре. Пути — относительно assets/models (без .glb).
 MODELS = [
@@ -197,13 +198,64 @@ def import_audio(task):
             files.append(os.path.join(folder, name))
         if files:
             log("импорт %d файлов из %s" % (len(files), sub))
-            import_files(files, dest)
+        for f in files:
+            # по одному файлу: если какой-то не прочитается, остальные всё равно импортируются
+            try:
+                import_files([f], dest)
+            except Exception as e:
+                unreal.log_warning("[XMT setup] не импортирован %s: %s" % (f, e))
+            stem = os.path.splitext(os.path.basename(f))[0]
+            if not unreal.EditorAssetLibrary.does_asset_exist(dest + "/" + stem):
+                unreal.log_warning("[XMT setup] после импорта нет звука " + stem)
         if loop:
             for path in unreal.EditorAssetLibrary.list_assets(dest, recursive=False):
-                snd = unreal.EditorAssetLibrary.load_asset(path)
-                if isinstance(snd, unreal.SoundWave) and not snd.get_editor_property("looping"):
-                    snd.set_editor_property("looping", True)
-                    unreal.EditorAssetLibrary.save_loaded_asset(snd)
+                try:
+                    snd = unreal.EditorAssetLibrary.load_asset(path)
+                    if isinstance(snd, unreal.SoundWave) and not snd.get_editor_property("looping"):
+                        snd.set_editor_property("looping", True)
+                        unreal.EditorAssetLibrary.save_loaded_asset(snd)
+                except Exception as e:
+                    unreal.log_warning("[XMT setup] не включён повтор для %s: %s" % (path, e))
+
+
+
+# ---------------------------------------------------------------- отчёт
+
+def _class_name(path):
+    try:
+        data = unreal.EditorAssetLibrary.find_asset_data(path)
+        return str(data.asset_class_path.asset_name)
+    except Exception:
+        return "?"
+
+
+def write_report():
+    """Записывает в Saved/XMT_report.txt, что реально оказалось в проекте после импорта."""
+    lines = []
+    for rel in ("robots/t_heavy", "monkeys/chimp", "monkeys/orangutan", "monkeys/muscular"):
+        dest = "/Game/XMT/Models/" + rel
+        kinds = {}
+        anims = []
+        for path in unreal.EditorAssetLibrary.list_assets(dest, recursive=True):
+            c = _class_name(path)
+            kinds[c] = kinds.get(c, 0) + 1
+            if c == "AnimSequence":
+                anims.append(path.split("/")[-1].split(".")[0])
+        lines.append("%s: %s" % (rel, ", ".join("%s=%d" % kv for kv in sorted(kinds.items())) or "ПУСТО"))
+        lines.append("   движения: " + (", ".join(sorted(anims)[:20]) or "НЕТ"))
+    for dest in ("/Game/XMT/Audio/Music", "/Game/XMT/Audio/Sfx"):
+        items = unreal.EditorAssetLibrary.list_assets(dest, recursive=True)
+        names = [p.split("/")[-1].split(".")[0] for p in items]
+        lines.append("%s: %d (%s)" % (dest, len(items), ", ".join(names[:8])))
+    text = "\n".join(lines)
+    for l in lines:
+        log(l)
+    try:
+        os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+        with open(REPORT, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except Exception:
+        pass
 
 
 def run_setup():
@@ -228,6 +280,7 @@ def run_setup():
 
 
 _handle = None
+_need_setup = not os.path.isfile(MARKER) or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface")
 
 
 def _tick(_dt):
@@ -236,11 +289,15 @@ def _tick(_dt):
     if reg.is_loading_assets():
         return
     unreal.unregister_slate_post_tick_callback(_handle)
+    if _need_setup:
+        try:
+            run_setup()
+        except Exception as e:
+            unreal.log_error("[XMT setup] ошибка: %s" % e)
     try:
-        run_setup()
+        write_report()
     except Exception as e:
-        unreal.log_error("[XMT setup] ошибка: %s" % e)
+        unreal.log_warning("[XMT setup] отчёт не записан: %s" % e)
 
 
-if not os.path.isfile(MARKER) or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface"):
-    _handle = unreal.register_slate_post_tick_callback(_tick)
+_handle = unreal.register_slate_post_tick_callback(_tick)

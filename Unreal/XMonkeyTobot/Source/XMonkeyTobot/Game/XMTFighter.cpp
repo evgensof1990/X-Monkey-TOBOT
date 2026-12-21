@@ -4,6 +4,7 @@
 #include "XMonkeyTobot.h"
 
 #include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -112,6 +113,10 @@ float AXMTFighter::PlayAnim(const FString& Name, bool bLoop, float Rate)
 	{
 		GetMesh()->SetPlayRate(Rate);
 		return Anim->GetPlayLength() / FMath::Max(Rate, 0.01f);
+	}
+	if (Anim->GetSkeleton() != GetMesh()->GetSkeletalMeshAsset()->GetSkeleton())
+	{
+		XMTAssets::Report(FString::Printf(TEXT("Движение %s не подходит к скелету модели %s"), *Anim->GetName(), *Rig));
 	}
 	CurrentAnim = Name;
 	bCurrentLoop = bLoop;

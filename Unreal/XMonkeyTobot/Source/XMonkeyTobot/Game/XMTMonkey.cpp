@@ -118,6 +118,11 @@ bool AXMTMonkey::ReceiveHit(const FXMTHit& Hit)
 	{
 		H.Stun *= 0.3f;
 	}
+	if (Kind == EXMTMonkeyKind::Boss)
+	{
+		// босс — долгий бой: один удар, даже супер, снимает не больше 6% здоровья
+		H.Damage = FMath::Min(H.Damage, MaxHP * 0.06f);
+	}
 	const bool bHit = Super::ReceiveHit(H);
 	if (bHit && State == EState::WindUp && Kind != EXMTMonkeyKind::Boss)
 	{

@@ -41,7 +41,8 @@ void AXMTHero::Init(int32 InHeroIndex, int32 InPlayerIndex, int32 InLives)
 		const FVector Size = Total.GetSize();
 		const float Len = FMath::Max(Size.X, Size.Y);
 		const float Scale = 340.f * D.Size / FMath::Max(Len, 1.f);
-		const float Yaw = Size.Y > Size.X ? 90.f : 0.f;
+		// модели машин после импорта смотрят назад, поэтому разворачиваем на 180°
+		const float Yaw = (Size.Y > Size.X ? 90.f : 0.f) + 180.f;
 		const float HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 		for (UStaticMesh* M : Meshes)
 		{
@@ -196,6 +197,7 @@ void AXMTHero::StartSuper()
 	SetCar(false);
 	SuperMeter = 0.f;
 	SuperTime = 0.f;
+	SuperHitOnce.Reset();
 	SuperTarget = NearestEnemy(900.f);
 	SuperDir = GetActorForwardVector().GetSafeNormal2D();
 	InvulnTimer = 2.f;
@@ -279,7 +281,11 @@ void AXMTHero::TickSuper(float Dt)
 			GetMesh()->AddLocalRotation(FRotator(0.f, 0.f, Dt * 1400.f));
 			for (AXMTFighter* F : FindTargets(0.f, 140.f))
 			{
-				HitFighter(F, 40.f, 1400.f, 500.f, true, 1.f);
+				if (!SuperHitOnce.Contains(F))
+				{
+					SuperHitOnce.Add(F);
+					HitFighter(F, 40.f, 1400.f, 500.f, true, 1.f);
+				}
 			}
 			if (FMath::Fmod(SuperTime, 0.06f) < Dt)
 			{

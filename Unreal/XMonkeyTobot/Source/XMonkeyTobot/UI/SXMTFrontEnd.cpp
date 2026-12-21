@@ -404,7 +404,7 @@ TSharedRef<SWidget> SXMTFrontEnd::HeroTile(int32 Index)
 	const FLinearColor Primary = D.Primary;
 	const FString Letter = D.Id.ToString();
 
-	return SNew(SBox).WidthOverride(92.f).HeightOverride(118.f)
+	return SNew(SBox).WidthOverride(84.f).HeightOverride(112.f)
 	.RenderTransform_Lambda([this, Index]() { return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f(0.f, -TileAnim[Index] * 10.f))); })
 	[
 		SNew(SOverlay)
@@ -460,7 +460,7 @@ TSharedRef<SWidget> SXMTFrontEnd::BuildSelect()
 	TSharedRef<SHorizontalBox> Strip = SNew(SHorizontalBox);
 	for (int32 i = 0; i < XMT::Heroes().Num(); ++i)
 	{
-		Strip->AddSlot().AutoWidth().Padding(5.f, 0.f)[HeroTile(i)];
+		Strip->AddSlot().AutoWidth().Padding(4.f, 0.f)[HeroTile(i)];
 	}
 
 	return SNew(SBox).Visibility_Lambda([Pa]() { return Pa(EPage::Select) > 0.01f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })

@@ -230,7 +230,9 @@ void AXMTStage::BuildShowroom()
 	BuildCommonPost(false);
 
 	USkyLightComponent* Sky = NewComp<USkyLightComponent>();
-	Sky->bRealTimeCapture = true;
+	// Без SkyAtmosphere захват в реальном времени даёт чёрное небо и красное предупреждение,
+	// поэтому сцену снимаем один раз при появлении.
+	Sky->bRealTimeCapture = false;
 	Sky->SourceType = ESkyLightSourceType::SLS_CapturedScene;
 	Sky->SetIntensity(0.35f);
 	Sky->RegisterComponent();
@@ -444,18 +446,13 @@ void AXMTStage::BuildSpacePlatform(float Length)
 	Sun->SetCastShadows(true);
 	Sun->RegisterComponent();
 
-	// Холодная подсветка от планеты снизу
-	UDirectionalLightComponent* Bounce = NewComp<UDirectionalLightComponent>();
-	Bounce->SetRelativeRotation(FRotator(35.f, 120.f, 0.f));
-	Bounce->SetIntensity(0.6f);
-	Bounce->SetLightColor(Col(0.35f, 0.55f, 1.f));
-	Bounce->SetCastShadows(false);
-	Bounce->RegisterComponent();
-
+	// Холодная подсветка от планеты: голубоватый свет неба (второе «солнце» спорило бы
+	// с основным за туман и прозрачные материалы, Unreal на это ругается).
 	USkyLightComponent* Sky = NewComp<USkyLightComponent>();
-	Sky->bRealTimeCapture = true;
+	Sky->bRealTimeCapture = false;
 	Sky->SourceType = ESkyLightSourceType::SLS_CapturedScene;
-	Sky->SetIntensity(0.6f);
+	Sky->SetLightColor(Col(0.6f, 0.75f, 1.f));
+	Sky->SetIntensity(0.9f);
 	Sky->RegisterComponent();
 
 	UExponentialHeightFogComponent* Fog = NewComp<UExponentialHeightFogComponent>();

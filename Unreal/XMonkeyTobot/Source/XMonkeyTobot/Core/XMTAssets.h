@@ -43,6 +43,8 @@ namespace XMTAssets
 
 	USoundBase* Music(const FString& Name);
 	USoundBase* Sfx(const FString& Name);
+	// Пишет предупреждение в лог и на экран (один раз на сообщение)
+	void Report(const FString& Message);
 	void PlaySfx(const UObject* WorldContext, const FString& Name, float Volume = 1.f, float PitchJitter = 0.05f);
 
 	// ---- шрифты и кисти интерфейса

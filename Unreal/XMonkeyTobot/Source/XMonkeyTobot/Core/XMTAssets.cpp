@@ -7,6 +7,7 @@
 #include "Animation/AnimSequence.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -147,14 +148,60 @@ UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
 	TArray<FAssetData> Found;
 	Gather(FString(ModelsRoot) + Folder, UAnimSequence::StaticClass(), Found);
 	const FString Want = Name.ToLower();
+
+	// Unreal по-разному называет движения из glTF: «idle», «chimp_Anim_idle», «Anim_idle_Armature»…
+	// Поэтому ищем название движения как отдельное слово в имени файла.
+	const FAssetData* Best = nullptr;
+	int32 BestScore = 0;
 	for (const FAssetData& A : Found)
 	{
 		const FString N = A.AssetName.ToString().ToLower();
-		if (N == Want || N.EndsWith(TEXT("_") + Want) || N.EndsWith(TEXT("-") + Want) || N.EndsWith(TEXT(" ") + Want))
+		int32 Score = 0;
+		if (N == Want)
 		{
-			return Cast<UAnimSequence>(A.GetAsset());
+			Score = 3;
+		}
+		else
+		{
+			FString Flat = N;
+			Flat.ReplaceCharInline(TCHAR('-'), TCHAR('_'));
+			Flat.ReplaceCharInline(TCHAR('.'), TCHAR('_'));
+			Flat.ReplaceCharInline(TCHAR('|'), TCHAR('_'));
+			Flat.ReplaceCharInline(TCHAR(' '), TCHAR('_'));
+			TArray<FString> Words;
+			Flat.ParseIntoArray(Words, TEXT("_"), true);
+			if (Words.Num() > 0 && Words.Last() == Want)
+			{
+				Score = 2;
+			}
+			else if (Words.Contains(Want))
+			{
+				Score = 1;
+			}
+		}
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			Best = &A;
 		}
 	}
+	if (Best)
+	{
+		return Cast<UAnimSequence>(Best->GetAsset());
+	}
+
+	// Подсказка на экране, чтобы по фото было видно, что именно не нашлось
+	TArray<FString> Names;
+	for (const FAssetData& A : Found)
+	{
+		Names.Add(A.AssetName.ToString());
+		if (Names.Num() >= 6)
+		{
+			break;
+		}
+	}
+	Report(FString::Printf(TEXT("Нет движения «%s» у %s. Найдено движений: %d (%s)"),
+		*Name, *Folder, Found.Num(), *FString::Join(Names, TEXT(", "))));
 	return nullptr;
 }
 
@@ -173,16 +220,77 @@ TArray<UStaticMesh*> XMTAssets::StaticMeshes(const FString& Folder)
 	return Out;
 }
 
+namespace
+{
+	USoundBase* FindSound(const FString& Folder, const FString& Name)
+	{
+		const FString Path = FString::Printf(TEXT("%s/%s.%s"), *Folder, *Name, *Name);
+		if (USoundBase* S = LoadPath<USoundBase>(*Path))
+		{
+			return S;
+		}
+		// Запасной поиск по всей папке звука: имя могло получиться с другим регистром или суффиксом
+		TArray<FAssetData> Found;
+		Gather(TEXT("/Game/XMT/Audio"), USoundBase::StaticClass(), Found);
+		const FString Want = Name.ToLower();
+		for (const FAssetData& A : Found)
+		{
+			const FString N = A.AssetName.ToString().ToLower();
+			if (N == Want || N.StartsWith(Want + TEXT("_")))
+			{
+				return Cast<USoundBase>(A.GetAsset());
+			}
+		}
+		XMTAssets::Report(FString::Printf(TEXT("Нет звука «%s». Всего звуков в /Game/XMT/Audio: %d"), *Name, Found.Num()));
+		return nullptr;
+	}
+}
+
 USoundBase* XMTAssets::Music(const FString& Name)
 {
-	const FString Path = FString::Printf(TEXT("/Game/XMT/Audio/Music/%s.%s"), *Name, *Name);
-	return LoadPath<USoundBase>(*Path);
+	return FindSound(TEXT("/Game/XMT/Audio/Music"), Name);
 }
 
 USoundBase* XMTAssets::Sfx(const FString& Name)
 {
-	const FString Path = FString::Printf(TEXT("/Game/XMT/Audio/Sfx/%s.%s"), *Name, *Name);
-	return LoadPath<USoundBase>(*Path);
+	static TMap<FString, TWeakObjectPtr<USoundBase>> Cache;
+	static TSet<FString> Missing;
+	if (const TWeakObjectPtr<USoundBase>* C = Cache.Find(Name))
+	{
+		if (C->IsValid())
+		{
+			return C->Get();
+		}
+	}
+	if (Missing.Contains(Name))
+	{
+		return nullptr;
+	}
+	USoundBase* S = FindSound(TEXT("/Game/XMT/Audio/Sfx"), Name);
+	if (S)
+	{
+		Cache.Add(Name, S);
+	}
+	else
+	{
+		Missing.Add(Name);
+	}
+	return S;
+}
+
+void XMTAssets::Report(const FString& Message)
+{
+	static TSet<FString> Shown;
+	if (Shown.Contains(Message))
+	{
+		return;
+	}
+	Shown.Add(Message);
+	UE_LOG(LogXMT, Warning, TEXT("%s"), *Message);
+	if (GEngine && Shown.Num() <= 12)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 30.f, FColor(255, 170, 40), Message);
+	}
 }
 
 void XMTAssets::PlaySfx(const UObject* WorldContext, const FString& Name, float Volume, float PitchJitter)

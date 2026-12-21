@@ -319,6 +319,7 @@ void AXMTStage::BuildShowroom()
 
 		ShownHero.Add(-1);
 		CheerTimer.Add(0.f);
+		PoseFit.Add(0);
 
 		// контровой свет цвета героя — сзади сверху
 		USpotLightComponent* Rim = AddSpot(PedLoc[S] + FVector(-380, S == 0 ? -160 : 200, 520), PedLoc[S] + FVector(0, 0, 100),
@@ -380,6 +381,9 @@ void AXMTStage::FitHero(int32 Slot)
 		Yaw = Var->GetFloat();
 	}
 	C->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+	C->bComponentUseFixedSkelBounds = false;
+	// через пару кадров, когда движение встанет в позу, проверить настоящий рост
+	PoseFit[Slot] = 3;
 }
 
 void AXMTStage::ShowHero(int32 Slot, int32 HeroIndex, bool bCheer)
@@ -397,6 +401,9 @@ void AXMTStage::ShowHero(int32 Slot, int32 HeroIndex, bool bCheer)
 	{
 		return;
 	}
+	// SetVisibility(true, true) выше включает и запасную фигуру-цилиндр: она вставала белым столбом
+	// перед героем. Показываем её только когда модели действительно нет.
+	FallbackBodies[Slot]->SetVisibility(C->GetSkeletalMeshAsset() == nullptr && !bChanged);
 	const FXMTHeroDef& D = XMT::Hero(HeroIndex);
 	RingMats[Slot]->SetVectorParameterValue(TEXT("Color"), D.Primary);
 	RingMats[Slot]->SetVectorParameterValue(TEXT("Emissive"), D.Primary * 6.f);
@@ -606,6 +613,11 @@ void AXMTStage::Tick(float DeltaSeconds)
 	{
 		const float Yaw = FMath::Sin(Time * 0.35f + S) * 22.f + (S == 1 ? -25.f : 0.f);
 		Pedestals[S]->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+		if (PoseFit.IsValidIndex(S) && PoseFit[S] > 0 && --PoseFit[S] == 0 && ShownHero[S] >= 0)
+		{
+			FVector Off = HeroMeshes[S]->GetRelativeLocation();
+			XMTAssets::RefitPosed(HeroMeshes[S], 185.f * XMT::Hero(ShownHero[S]).Size, 0.f, Off);
+		}
 		if (CheerTimer[S] > 0.f)
 		{
 			CheerTimer[S] -= DeltaSeconds;
@@ -645,15 +657,18 @@ void AXMTStage::Tick(float DeltaSeconds)
 		TargetLook = FVector(-200.f, 60.f, 160.f);
 		TargetFov = 42.f;
 		break;
+	// Камера смотрит вдоль -X, поэтому правый край кадра — это -Y.
+	// Герой стоит в Y=0; чтобы он оказался справа от меню, точка взгляда сдвинута в +Y.
+	// Расстояние подобрано так, чтобы герой ростом ~2 м помещался в кадр целиком.
 	case 1: // главное меню: герой справа в кадре, слева место под меню
-		TargetLoc = FVector(470.f, -330.f, 150.f);
-		TargetLook = FVector(0.f, -120.f, 115.f);
-		TargetFov = 38.f;
+		TargetLoc = FVector(820.f, 260.f, 165.f);
+		TargetLook = FVector(0.f, 150.f, 100.f);
+		TargetFov = 36.f;
 		break;
-	case 2: // выбор героя: крупный план, при двух игроках — оба в кадре
-		TargetLoc = bTwo ? FVector(560.f, 40.f, 145.f) : FVector(330.f, -150.f, 130.f);
-		TargetLook = bTwo ? FVector(-60.f, 110.f, 105.f) : FVector(0.f, -50.f, 108.f);
-		TargetFov = bTwo ? 40.f : 34.f;
+	case 2: // выбор героя: герой целиком справа, при двух игроках — оба в кадре
+		TargetLoc = bTwo ? FVector(900.f, 60.f, 165.f) : FVector(760.f, 230.f, 160.f);
+		TargetLook = bTwo ? FVector(-60.f, 90.f, 100.f) : FVector(0.f, 130.f, 100.f);
+		TargetFov = bTwo ? 40.f : 36.f;
 		break;
 	default: // настройки: камера уходит к окну в космос
 		TargetLoc = FVector(250.f, 300.f, 260.f);

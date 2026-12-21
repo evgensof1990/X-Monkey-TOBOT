@@ -73,6 +73,8 @@ void AXMTFighter::SetupVisual(const FString& Folder, float HeightCm, const FLine
 		GetMesh()->SetRelativeLocationAndRotation(VisualOffset, FRotator(0.f, BaseYaw, 0.f));
 		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 		FallbackBody->SetVisibility(false);
+		VisualHeight = HeightCm;
+		PoseFitFrames = 3;
 	}
 	else
 	{
@@ -286,6 +288,10 @@ void AXMTFighter::Tick(float DeltaSeconds)
 	// дрожь модели при попадании
 	if (GetMesh()->GetSkeletalMeshAsset())
 	{
+		if (PoseFitFrames > 0 && --PoseFitFrames == 0)
+		{
+			XMTAssets::RefitPosed(GetMesh(), VisualHeight, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), VisualOffset);
+		}
 		FVector Shake = FVector::ZeroVector;
 		if (StunTimer > 0.f && DownTimer <= 0.f)
 		{

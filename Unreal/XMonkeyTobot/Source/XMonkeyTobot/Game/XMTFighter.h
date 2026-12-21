@@ -86,4 +86,7 @@ protected:
 	FLinearColor FlashColor = FLinearColor::White;
 	float BaseYaw = 0.f;
 	FVector VisualOffset = FVector::ZeroVector;
+	// через сколько кадров проверить рост модели в позе движения (0 — уже проверено)
+	int32 PoseFitFrames = 0;
+	float VisualHeight = 185.f;
 };

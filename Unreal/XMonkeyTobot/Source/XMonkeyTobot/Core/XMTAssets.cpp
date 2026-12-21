@@ -9,6 +9,7 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -213,6 +214,46 @@ UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
 	Report(FString::Printf(TEXT("Нет движения «%s» у %s. Найдено движений: %d (%s)"),
 		*Name, *Folder, Found.Num(), *FString::Join(Names, TEXT(", "))));
 	return nullptr;
+}
+
+bool XMTAssets::RefitPosed(USkeletalMeshComponent* C, float HeightCm, float GroundZ, FVector& InOutOffset)
+{
+	USkeletalMesh* Mesh = C ? C->GetSkeletalMeshAsset() : nullptr;
+	if (!Mesh)
+	{
+		return false;
+	}
+	const TArray<FTransform>& CS = C->GetComponentSpaceTransforms();
+	if (CS.Num() < 2)
+	{
+		return false;
+	}
+	FBox Bones(ForceInit);
+	for (const FTransform& T : CS)
+	{
+		Bones += T.GetLocation();
+	}
+	const float BoneH = Bones.GetSize().Z;
+	const float MeshH = FMath::Max(Mesh->GetBounds().BoxExtent.Z * 2.f, 0.001f);
+	const float Ratio = BoneH / MeshH;
+	UE_LOG(LogXMT, Display, TEXT("Рост модели %s: сетка %.2f, кости в позе %.2f (x%.2f)"), *Mesh->GetName(), MeshH, BoneH, Ratio);
+	// у обычных моделей кости в позе занимают 70–100% роста сетки
+	if (Ratio > 0.45f && Ratio < 1.4f)
+	{
+		return false;
+	}
+	if (BoneH < KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+	// кости заканчиваются примерно у макушки, добавляем ~8% на голову
+	const float Scale = HeightCm / (BoneH * 1.08f);
+	C->SetRelativeScale3D(FVector(Scale));
+	InOutOffset.Z = GroundZ - Bones.Min.Z * Scale;
+	C->SetRelativeLocation(InOutOffset);
+	C->bComponentUseFixedSkelBounds = false;
+	UE_LOG(LogXMT, Display, TEXT("Модель %s подогнана по костям (масштаб %.3f)"), *Mesh->GetName(), Scale);
+	return true;
 }
 
 TArray<UStaticMesh*> XMTAssets::StaticMeshes(const FString& Folder)

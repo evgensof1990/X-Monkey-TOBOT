@@ -79,6 +79,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> FallbackBodies;
 	TArray<int32> ShownHero;
 	TArray<float> CheerTimer;
+	TArray<int32> PoseFit;
 	int32 CurrentShot = 0;
 	FVector CamLoc = FVector::ZeroVector;
 	FVector CamLook = FVector::ZeroVector;

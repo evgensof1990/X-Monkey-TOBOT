@@ -7,6 +7,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class USkeletalMesh;
+class USkeletalMeshComponent;
 class UAnimSequence;
 class USoundBase;
 struct FSlateBrush;
@@ -38,6 +39,15 @@ namespace XMTAssets
 	USkeletalMesh* SkeletalMesh(const FString& Folder);
 	/** Движение по имени: idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer. */
 	UAnimSequence* Anim(const FString& Folder, const FString& Name);
+	/**
+	 * Подгонка модели по позе, которую реально показывает движение. У некоторых ригов
+	 * (Character Creator со scaleCompensation, Тобот A) вершины хранятся в другом масштабе,
+	 * чем кости, и после включения движения модель становится в сотни раз больше.
+	 * Меряет кости в текущей позе; если рост по костям сильно расходится с ростом сетки,
+	 * пересчитывает масштаб и высоту так, чтобы ноги стояли на GroundZ, а рост был HeightCm.
+	 * Возвращает true, если модель пришлось поправить.
+	 */
+	bool RefitPosed(USkeletalMeshComponent* C, float HeightCm, float GroundZ, FVector& InOutOffset);
 	/** Все статические модели из папки (машины, корабли). */
 	TArray<UStaticMesh*> StaticMeshes(const FString& Folder);
 

@@ -152,7 +152,9 @@ void SXMTFrontEnd::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock).Font(XMTAssets::TitleFont(40)).Text(FText::FromString(TEXT("X-MONKEY")))
 				.ColorAndOpacity_Lambda([Pa]() { return Faded(XMTUI::Text(), FMath::Max3(Pa(EPage::Main), Pa(EPage::Settings), Pa(EPage::Credits))); })
-				.ShadowOffset(FVector2D(0.f, 3.f)).ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f))
+				// тень гаснет вместе с надписью, иначе на экране выбора героя остаётся тёмный «X-MONKEY»
+				.ShadowOffset(FVector2D(0.f, 3.f))
+				.ShadowColorAndOpacity_Lambda([Pa]() { return FLinearColor(0.f, 0.f, 0.f, 0.6f * FMath::Max3(Pa(EPage::Main), Pa(EPage::Settings), Pa(EPage::Credits))); })
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(3.f, -6.f, 0.f, 0.f)
 			[
@@ -338,7 +340,8 @@ TSharedRef<SWidget> SXMTFrontEnd::HeroInfo(int32 Slot)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
 		[
-			SNew(STextBlock).Font(XMTAssets::TitleFont(64))
+			// длинные имена («Тобот Твинс», «Огнеборец L») не помещаются в 520 px крупным шрифтом
+			SNew(STextBlock).Font_Lambda([H]() { return XMTAssets::TitleFont(H().Name.Len() > 8 ? 50 : 64); })
 			.Text_Lambda([H]() { return FText::FromString(H().Name.ToUpper()); })
 			.ColorAndOpacity(XMTUI::Text())
 			.ShadowOffset(FVector2D(0.f, 4.f)).ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f))

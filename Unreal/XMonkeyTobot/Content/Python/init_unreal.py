@@ -33,6 +33,12 @@ MODEL_VERSIONS = {
     # v2: колёса отделены от корпуса (wheel_FL/FR/RL/RR), чтобы крутиться
     "cars/mini": 2, "cars/tractor": 2, "cars/suv": 2, "cars/sport": 2,
     "cars/lambo": 2, "cars/cross": 2, "cars/firetruck": 2, "cars/ioniq": 2,
+    # v2: подол плаща S не тянется за ногами и в руку
+    "robots/cowgirl": 2,
+    # v2: ноги X заново привязаны к костям бедра, голени и стопы
+    "robots/x_armor": 2,
+    # v2: шерсть под мышкой ходит с рукой, внутри тела закрыты дыры
+    "monkeys/orangutan": 2,
 }
 
 # Какие модели нужны игре. Пути — относительно assets/models (без .glb).

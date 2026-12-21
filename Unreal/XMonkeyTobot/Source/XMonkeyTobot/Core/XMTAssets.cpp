@@ -148,18 +148,24 @@ UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
 	TArray<FAssetData> Found;
 	Gather(FString(ModelsRoot) + Folder, UAnimSequence::StaticClass(), Found);
 	const FString Want = Name.ToLower();
+	FString Leaf = Folder.ToLower();
+	int32 Slash = INDEX_NONE;
+	if (Leaf.FindLastChar(TCHAR('/'), Slash))
+	{
+		Leaf = Leaf.Mid(Slash + 1);
+	}
 
-	// Unreal по-разному называет движения из glTF: «idle», «chimp_Anim_idle», «Anim_idle_Armature»…
-	// Поэтому ищем название движения как отдельное слово в имени файла.
+	// Unreal 5.9 склеивает имя модели и движения без разделителя: «chimpidle», «pi_warriorpunch2».
+	// В других версиях бывает «idle» или «chimp_Anim_idle», поэтому проверяем все варианты.
 	const FAssetData* Best = nullptr;
 	int32 BestScore = 0;
 	for (const FAssetData& A : Found)
 	{
 		const FString N = A.AssetName.ToString().ToLower();
 		int32 Score = 0;
-		if (N == Want)
+		if (N == Want || N == Leaf + Want)
 		{
-			Score = 3;
+			Score = 4;
 		}
 		else
 		{
@@ -175,6 +181,10 @@ UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
 				Score = 2;
 			}
 			else if (Words.Contains(Want))
+			{
+				Score = 1;
+			}
+			else if (N.EndsWith(Want) && !N.EndsWith(TEXT("2")))
 			{
 				Score = 1;
 			}

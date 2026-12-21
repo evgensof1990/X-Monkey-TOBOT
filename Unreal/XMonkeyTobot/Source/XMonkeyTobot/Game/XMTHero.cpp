@@ -6,6 +6,7 @@
 #include "Core/XMTGameInstance.h"
 
 #include "Components/CapsuleComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
@@ -61,6 +62,19 @@ void AXMTHero::Init(int32 InHeroIndex, int32 InPlayerIndex, int32 InLives)
 			C->SetVisibility(false);
 			C->RegisterComponent();
 			CarParts.Add(C);
+			// колёса — отдельные детали модели (wheel_FL, wheel_FR...): крутим их вокруг своей оси
+			if (M->GetName().Contains(TEXT("wheel")))
+			{
+				const FBox WB = M->GetBoundingBox();
+				FXMTWheel W;
+				W.Comp = C;
+				W.Base = C->GetRelativeTransform();
+				W.CenterLocal = WB.GetCenter();
+				// ось колеса — поперёк машины: короткая горизонтальная сторона модели
+				W.AxisLocal = Size.Y > Size.X ? FVector::XAxisVector : FVector::YAxisVector;
+				W.RadiusCm = FMath::Max(WB.GetExtent().Z * Scale, 5.f);
+				Wheels.Add(W);
+			}
 		}
 	}
 }
@@ -201,6 +215,9 @@ void AXMTHero::SetCar(bool bOn)
 	ActionLock = 0.25f;
 }
 
+static TAutoConsoleVariable<float> CVarWheelSpin(TEXT("xmt.WheelSpin"), 1.f,
+	TEXT("Направление вращения колёс машин: 1 или -1"));
+
 void AXMTHero::TickCar(float Dt)
 {
 	if (!CarRoot)
@@ -208,6 +225,7 @@ void AXMTHero::TickCar(float Dt)
 		return;
 	}
 	CarTime += Dt;
+	const float WheelSpinSign = CVarWheelSpin.GetValueOnGameThread();
 	const FVector Vel = GetVelocity() * FVector(1.f, 1.f, 0.f);
 	const float Speed = Vel.Size();
 	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
@@ -220,6 +238,28 @@ void AXMTHero::TickCar(float Dt)
 		Slip = FMath::Clamp(Slip, -40.f, 40.f);
 	}
 	CarDrift = FMath::FInterpTo(CarDrift, Slip, Dt, 8.f);
+
+	// вращение колёс: путь / радиус. Знак «вперёд» — по проекции скорости на нос машины
+	const float Along = FVector::DotProduct(Vel, Fwd);
+	if (Wheels.Num() > 0)
+	{
+		WheelAngle = FMath::Fmod(WheelAngle + Along * Dt / Wheels[0].RadiusCm, 2.f * PI);
+		for (const FXMTWheel& W : Wheels)
+		{
+			UStaticMeshComponent* WC = W.Comp.Get();
+			if (!WC)
+			{
+				continue;
+			}
+			const FVector P = W.Base.TransformPosition(W.CenterLocal);
+			const FVector A = W.Base.TransformVectorNoScale(W.AxisLocal).GetSafeNormal();
+			const FQuat Q(A, -WheelAngle * WheelSpinSign);
+			FTransform T = W.Base;
+			T.SetRotation(Q * W.Base.GetRotation());
+			T.SetLocation(P + Q.RotateVector(W.Base.GetLocation() - P));
+			WC->SetRelativeTransform(T);
+		}
+	}
 	const float SpeedK = FMath::Clamp(Speed / 900.f, 0.f, 1.f);
 	// корпус: крен наружу поворота, лёгкая тряска от дороги, а нос чуть «заносит» дальше
 	const float Roll = FMath::Clamp(-CarDrift * 0.22f, -7.f, 7.f);

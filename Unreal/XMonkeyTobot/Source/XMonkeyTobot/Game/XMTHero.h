@@ -74,6 +74,16 @@ private:
 	TMap<TWeakObjectPtr<AActor>, float> RamCooldown;
 	// корпус машины: качается, кренится и уходит в занос отдельно от капсулы
 	UPROPERTY() TObjectPtr<USceneComponent> CarRoot;
+	struct FXMTWheel
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Comp;
+		FTransform Base;
+		FVector CenterLocal = FVector::ZeroVector;
+		FVector AxisLocal = FVector::XAxisVector;
+		float RadiusCm = 30.f;
+	};
+	TArray<FXMTWheel> Wheels;
+	float WheelAngle = 0.f; // радианы
 	float CarDrift = 0.f;    // угол заноса, градусы (+ — зад уходит вправо)
 	float CarTime = 0.f;
 	float DustTimer = 0.f;

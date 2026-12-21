@@ -15,15 +15,25 @@ Editor Script Plugin, он включён в XMonkeyTobot.uproject).
 Content/XMT и откройте проект снова.
 """
 
+import json
 import os
 import unreal
 
-SETUP_VERSION = 2
+SETUP_VERSION = 3
 
 PROJECT_DIR = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
 REPO_ASSETS = os.path.normpath(os.path.join(PROJECT_DIR, "..", "..", "assets"))
 MARKER = os.path.join(PROJECT_DIR, "Saved", "xmt_setup_v%d.done" % SETUP_VERSION)
 REPORT = os.path.join(PROJECT_DIR, "Saved", "XMT_report.txt")
+MODEL_STATE = os.path.join(PROJECT_DIR, "Saved", "xmt_model_versions.json")
+
+# Версии моделей. Когда файл .glb в репозитории меняется, поднимаем здесь его номер:
+# редактор удалит старую копию и импортирует модель заново. Остальные не трогаются.
+MODEL_VERSIONS = {
+    # v2: колёса отделены от корпуса (wheel_FL/FR/RL/RR), чтобы крутиться
+    "cars/mini": 2, "cars/tractor": 2, "cars/suv": 2, "cars/sport": 2,
+    "cars/lambo": 2, "cars/cross": 2, "cars/firetruck": 2, "cars/ioniq": 2,
+}
 
 # Какие модели нужны игре. Пути — относительно assets/models (без .glb).
 MODELS = [
@@ -167,8 +177,31 @@ def make_materials():
 
 # ---------------------------------------------------------------- модели и звук
 
+def _load_model_state():
+    try:
+        with open(MODEL_STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_model_state(state):
+    try:
+        os.makedirs(os.path.dirname(MODEL_STATE), exist_ok=True)
+        with open(MODEL_STATE, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def models_outdated():
+    state = _load_model_state()
+    return any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
+
+
 def import_models(task):
     base = os.path.join(REPO_ASSETS, "models")
+    state = _load_model_state()
     for rel in MODELS:
         task.enter_progress_frame(1, "Импорт модели: " + rel)
         src = os.path.join(base, rel.replace("/", os.sep) + ".glb")
@@ -176,10 +209,21 @@ def import_models(task):
         if not os.path.isfile(src):
             log("нет файла " + src)
             continue
+        want = MODEL_VERSIONS.get(rel, 1)
         if folder_has_assets(dest):
-            continue
+            if state.get(rel, 1) >= want:
+                continue
+            # модель обновилась: старую копию убираем целиком, иначе останутся лишние детали
+            log("обновление " + rel + " до версии %d" % want)
+            try:
+                unreal.EditorAssetLibrary.delete_directory(dest)
+            except Exception as e:
+                unreal.log_warning("[XMT setup] не удалось удалить %s: %s" % (dest, e))
+                continue
         log("импорт " + rel)
         import_files([src], dest)
+        state[rel] = want
+        _save_model_state(state)
 
 
 def import_audio(task):
@@ -293,7 +337,7 @@ def _in_editor():
 
 def _need_setup_now():
     try:
-        return not os.path.isfile(MARKER) or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface")
+        return not os.path.isfile(MARKER) or models_outdated() or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface")
     except Exception:
         return False
 

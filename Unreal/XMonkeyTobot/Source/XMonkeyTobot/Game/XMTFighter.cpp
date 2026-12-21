@@ -58,13 +58,13 @@ AXMTDirector* AXMTFighter::Director() const
 void AXMTFighter::SetupVisual(const FString& Folder, float HeightCm, const FLinearColor& FallbackColor)
 {
 	Rig = Folder;
-	USkeletalMesh* Mesh = XMTAssets::SkeletalMesh(Folder);
+	USkeletalMesh* ModelMesh = XMTAssets::SkeletalMesh(Folder);
 	const float HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BaseYaw = CVarModelYaw.GetValueOnGameThread();
-	if (Mesh)
+	if (ModelMesh)
 	{
-		GetMesh()->SetSkeletalMeshAsset(Mesh);
-		const FBoxSphereBounds B = Mesh->GetBounds();
+		GetMesh()->SetSkeletalMeshAsset(ModelMesh);
+		const FBoxSphereBounds B = ModelMesh->GetBounds();
 		const float H = FMath::Max(B.BoxExtent.Z * 2.f, 1.f);
 		const float Scale = HeightCm / H;
 		GetMesh()->SetRelativeScale3D(FVector(Scale));

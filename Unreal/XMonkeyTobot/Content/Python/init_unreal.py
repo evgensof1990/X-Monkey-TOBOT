@@ -31,7 +31,7 @@ MODEL_STATE = os.path.join(PROJECT_DIR, "Saved", "xmt_model_versions.json")
 # редактор удалит старую копию и импортирует модель заново. Остальные не трогаются.
 # Версия музыки: когда треки в assets/music меняются, поднимаем номер — папка музыки
 # в проекте удаляется и импортируется заново.
-MUSIC_VERSION = 2
+MUSIC_VERSION = 3
 
 MODEL_VERSIONS = {
     # v2: колёса отделены от корпуса (wheel_FL/FR/RL/RR), чтобы крутиться

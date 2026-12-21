@@ -291,8 +291,18 @@ void XMTAssets::FixModelMaterials(UMeshComponent* C)
 	{
 		return;
 	}
-	static UMaterialInterface* LitParent = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS.MI_Default_Opaque_DS"));
+	// Материал держим от сборщика мусора: голый static-указатель после первой сборки мусора
+	// указывал в пустоту, и игра падала при листании героев.
+	static UMaterialInterface* LitParent = []()
+	{
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS.MI_Default_Opaque_DS"));
+		if (M)
+		{
+			M->AddToRoot();
+		}
+		return M;
+	}();
 	if (!LitParent)
 	{
 		return;
@@ -327,7 +337,9 @@ void XMTAssets::FixModelMaterials(UMeshComponent* C)
 			SrcTex |= T.ParameterInfo.Name == TEXT("BaseColorTexture") && T.ParameterValue != nullptr;
 		}
 		const float MaxWhite = 0.68f;
-		const bool bTooWhite = !SrcTex && SrcColor.GetMax() > MaxWhite;
+		// GetMax() учитывает и альфу (=1), поэтому берём максимум только по R, G, B
+		const float SrcMax = FMath::Max3(SrcColor.R, SrcColor.G, SrcColor.B);
+		const bool bTooWhite = !SrcTex && SrcMax > MaxWhite;
 		if (!bReplace && !bTooWhite)
 		{
 			continue;
@@ -341,7 +353,7 @@ void XMTAssets::FixModelMaterials(UMeshComponent* C)
 		BaseColor.A = 1.f;
 		if (bTooWhite)
 		{
-			const float K = MaxWhite / FMath::Max(BaseColor.GetMax(), 0.01f);
+			const float K = MaxWhite / FMath::Max(SrcMax, 0.01f);
 			BaseColor.R *= K;
 			BaseColor.G *= K;
 			BaseColor.B *= K;

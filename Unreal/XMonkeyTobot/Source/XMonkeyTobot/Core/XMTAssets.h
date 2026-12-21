@@ -48,6 +48,12 @@ namespace XMTAssets
 	 * Возвращает true, если модель пришлось поправить.
 	 */
 	bool RefitPosed(USkeletalMeshComponent* C, float HeightCm, float GroundZ, FVector& InOutOffset);
+	/**
+	 * Заменяет у модели полупрозрачные (alpha, transmission) и неосвещаемые (unlit) glTF-материалы
+	 * на обычные непрозрачные с теми же текстурами. Иначе колени и локти просвечивают,
+	 * а unlit-модели выглядят выжженными. Работает для любых будущих импортов.
+	 */
+	void FixModelMaterials(class UMeshComponent* C);
 	/** Все статические модели из папки (машины, корабли). */
 	TArray<UStaticMesh*> StaticMeshes(const FString& Folder);
 

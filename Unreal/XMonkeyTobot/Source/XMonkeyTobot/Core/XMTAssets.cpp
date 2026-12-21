@@ -5,6 +5,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Engine.h"
@@ -12,8 +13,10 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Components/MeshComponent.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
@@ -229,9 +232,20 @@ bool XMTAssets::RefitPosed(USkeletalMeshComponent* C, float HeightCm, float Grou
 		return false;
 	}
 	FBox Bones(ForceInit);
-	for (const FTransform& T : CS)
+	// пол ищем по костям стоп: корневая кость у некоторых ригов (Твинс) лежит ниже ног,
+	// и модель, поставленная по ней, «парит» над полом
+	float FootZ = TNumericLimits<float>::Max();
+	int32 FootBone = INDEX_NONE;
+	for (int32 i = 0; i < CS.Num(); ++i)
 	{
-		Bones += T.GetLocation();
+		const FVector P = CS[i].GetLocation();
+		Bones += P;
+		const FString N = C->GetBoneName(i).ToString().ToLower();
+		if ((N.Contains(TEXT("foot")) || N.Contains(TEXT("toe")) || N.Contains(TEXT("ankle"))) && P.Z < FootZ)
+		{
+			FootZ = P.Z;
+			FootBone = i;
+		}
 	}
 	const float BoneH = Bones.GetSize().Z;
 	const float MeshH = FMath::Max(Mesh->GetBounds().BoxExtent.Z * 2.f, 0.001f);
@@ -249,11 +263,100 @@ bool XMTAssets::RefitPosed(USkeletalMeshComponent* C, float HeightCm, float Grou
 	// кости заканчиваются примерно у макушки, добавляем ~8% на голову
 	const float Scale = HeightCm / (BoneH * 1.08f);
 	C->SetRelativeScale3D(FVector(Scale));
-	InOutOffset.Z = GroundZ - Bones.Min.Z * Scale;
+	// Кость стопы стоит выше подошвы. Насколько — узнаём по исходной позе модели:
+	// там низ сетки — это пол, а кость стопы на известной высоте над ним.
+	float SoleDrop = BoneH * 0.03f;
+	if (FootBone != INDEX_NONE)
+	{
+		const FTransform Ref = FAnimationRuntime::GetComponentSpaceTransformRefPose(Mesh->GetRefSkeleton(), FootBone);
+		const float RefDrop = Ref.GetLocation().Z - Mesh->GetBounds().GetBox().Min.Z;
+		UE_LOG(LogXMT, Display, TEXT("  стопа над подошвой в исходной позе: %.2f"), RefDrop);
+		if (RefDrop > 0.f && RefDrop < BoneH * 0.25f)
+		{
+			SoleDrop = RefDrop;
+		}
+	}
+	const float SoleZ = FootZ < TNumericLimits<float>::Max() ? FootZ - SoleDrop : Bones.Min.Z;
+	UE_LOG(LogXMT, Display, TEXT("  низ костей %.2f, стопы %.2f"), Bones.Min.Z, SoleZ);
+	InOutOffset.Z = GroundZ - SoleZ * Scale;
 	C->SetRelativeLocation(InOutOffset);
 	C->bComponentUseFixedSkelBounds = false;
 	UE_LOG(LogXMT, Display, TEXT("Модель %s подогнана по костям (масштаб %.3f)"), *Mesh->GetName(), Scale);
 	return true;
+}
+
+void XMTAssets::FixModelMaterials(UMeshComponent* C)
+{
+	if (!C)
+	{
+		return;
+	}
+	static UMaterialInterface* LitParent = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS.MI_Default_Opaque_DS"));
+	if (!LitParent)
+	{
+		return;
+	}
+	for (int32 i = 0; i < C->GetNumMaterials(); ++i)
+	{
+		UMaterialInstance* Src = Cast<UMaterialInstance>(C->GetMaterial(i));
+		if (!Src || Src->IsA<UMaterialInstanceDynamic>())
+		{
+			continue;
+		}
+		const UMaterial* Base = Src->GetMaterial();
+		const FString BaseName = Base ? Base->GetName() : FString();
+		const EBlendMode Blend = Src->GetBlendMode();
+		// glTF-материалы «полупрозрачные» (alpha < 1, transmission) и «без освещения» (unlit)
+		// в Unreal выглядят как стекло или выжженное пятно — заменяем на обычный непрозрачный
+		const bool bReplace = Blend == BLEND_Translucent || Blend == BLEND_Additive || Blend == BLEND_Modulate
+			|| BaseName.Contains(TEXT("Unlit")) || BaseName.Contains(TEXT("Transmission"));
+		// Чисто-белая краска без текстуры (альбедо 0.9+, как у снега) под прожекторами
+		// выжигается в белое пятно без деталей. Реальная белая краска — около 0.7.
+		FLinearColor SrcColor(1.f, 1.f, 1.f, 1.f);
+		bool SrcTex = false;  // своя текстура цвета у материала (а не заглушка родителя)
+		for (const FVectorParameterValue& V : Src->VectorParameterValues)
+		{
+			if (V.ParameterInfo.Name == TEXT("BaseColorFactor"))
+			{
+				SrcColor = V.ParameterValue;
+			}
+		}
+		for (const FTextureParameterValue& T : Src->TextureParameterValues)
+		{
+			SrcTex |= T.ParameterInfo.Name == TEXT("BaseColorTexture") && T.ParameterValue != nullptr;
+		}
+		const float MaxWhite = 0.68f;
+		const bool bTooWhite = !SrcTex && SrcColor.GetMax() > MaxWhite;
+		if (!bReplace && !bTooWhite)
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bReplace ? LitParent : Src, C);
+		if (bReplace)
+		{
+			M->CopyParameterOverrides(Src);
+		}
+		FLinearColor BaseColor = SrcColor;
+		BaseColor.A = 1.f;
+		if (bTooWhite)
+		{
+			const float K = MaxWhite / FMath::Max(BaseColor.GetMax(), 0.01f);
+			BaseColor.R *= K;
+			BaseColor.G *= K;
+			BaseColor.B *= K;
+		}
+		M->SetVectorParameterValue(TEXT("BaseColorFactor"), BaseColor);
+		if (BaseName.Contains(TEXT("Unlit")))
+		{
+			// у unlit-моделей нет металла/шероховатости — делаем матовый пластик
+			M->SetScalarParameterValue(TEXT("MetallicFactor"), 0.f);
+			M->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.7f);
+		}
+		C->SetMaterial(i, M);
+		UE_LOG(LogXMT, Display, TEXT("Материал %s (%s): %s"), *Src->GetName(), *BaseName,
+			bReplace ? TEXT("заменён на непрозрачный") : TEXT("белый приглушён"));
+	}
 }
 
 TArray<UStaticMesh*> XMTAssets::StaticMeshes(const FString& Folder)

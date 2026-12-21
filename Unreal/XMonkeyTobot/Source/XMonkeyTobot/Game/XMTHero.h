@@ -72,6 +72,14 @@ private:
 	bool bCar = false;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CarParts;
 	TMap<TWeakObjectPtr<AActor>, float> RamCooldown;
+	// корпус машины: качается, кренится и уходит в занос отдельно от капсулы
+	UPROPERTY() TObjectPtr<USceneComponent> CarRoot;
+	float CarDrift = 0.f;    // угол заноса, градусы (+ — зад уходит вправо)
+	float CarTime = 0.f;
+	float DustTimer = 0.f;
+	float SkidSoundTimer = 0.f;
+	float EngineTimer = 0.f;
+	void TickCar(float Dt);
 
 	// суперудар
 	float SuperMeter = 0.f;

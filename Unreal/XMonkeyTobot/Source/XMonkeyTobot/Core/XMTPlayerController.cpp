@@ -50,6 +50,8 @@ void AXMTPlayerController::PlayerTick(float DeltaTime)
 	S.bAttack = Pressed(EKeys::Gamepad_FaceButton_Left) || Pressed(EKeys::J);
 	S.bJump = Pressed(EKeys::Gamepad_FaceButton_Bottom) || Pressed(EKeys::K) || Pressed(EKeys::SpaceBar);
 	S.bTransform = Pressed(EKeys::Gamepad_FaceButton_Right) || Pressed(EKeys::L);
+	// выстрел из бластера: U на клавиатуре, левый бампер или правый курок на геймпаде
+	S.bShoot = Pressed(EKeys::Gamepad_LeftShoulder) || Pressed(EKeys::Gamepad_RightTrigger) || Pressed(EKeys::U);
 	S.bSuper = Pressed(EKeys::Gamepad_FaceButton_Top) || Pressed(EKeys::Gamepad_RightShoulder) || Pressed(EKeys::I);
 	Hero->SetPad(S);
 }

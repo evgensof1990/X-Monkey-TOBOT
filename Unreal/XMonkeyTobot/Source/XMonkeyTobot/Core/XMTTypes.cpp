@@ -98,6 +98,26 @@ const TArray<FXMTHeroDef>& XMT::Heroes()
 		TEXT("Соединение братьев"), TEXT("Два брата-робота. Превращаются в мини-купер."),
 		TEXT("Братья соединяются в огромного робота и бьют по земле сверхударом."));
 
+	// бластеры: у каждого героя свой вид и своя модель (assets/models/blasters/<id>.glb)
+	struct FGun { const TCHAR* Id; EXMTBlaster Kind; };
+	static const FGun Guns[] = {
+		{ TEXT("T"), EXMTBlaster::Cannon }, { TEXT("X"), EXMTBlaster::Rifle }, { TEXT("D"), EXMTBlaster::Pistol },
+		{ TEXT("Y"), EXMTBlaster::Pistol }, { TEXT("Z"), EXMTBlaster::Shotgun }, { TEXT("Pi"), EXMTBlaster::Rifle },
+		{ TEXT("W"), EXMTBlaster::Pistol }, { TEXT("H"), EXMTBlaster::Cannon }, { TEXT("P"), EXMTBlaster::Pistol },
+		{ TEXT("L"), EXMTBlaster::Shotgun }, { TEXT("B"), EXMTBlaster::Cannon }, { TEXT("E"), EXMTBlaster::Rifle },
+		{ TEXT("S"), EXMTBlaster::Pistol }, { TEXT("A"), EXMTBlaster::Rifle }, { TEXT("TW"), EXMTBlaster::Shotgun },
+	};
+	for (FXMTHeroDef& D : List)
+	{
+		D.BlasterModel = TEXT("blasters/") + D.Id.ToString().ToLower();
+		for (const FGun& G : Guns)
+		{
+			if (D.Id == FName(G.Id))
+			{
+				D.Blaster = G.Kind;
+			}
+		}
+	}
 	return List;
 }
 

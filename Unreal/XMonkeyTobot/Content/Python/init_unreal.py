@@ -29,6 +29,10 @@ MODEL_STATE = os.path.join(PROJECT_DIR, "Saved", "xmt_model_versions.json")
 
 # Версии моделей. Когда файл .glb в репозитории меняется, поднимаем здесь его номер:
 # редактор удалит старую копию и импортирует модель заново. Остальные не трогаются.
+# Версия музыки: когда треки в assets/music меняются, поднимаем номер — папка музыки
+# в проекте удаляется и импортируется заново.
+MUSIC_VERSION = 2
+
 MODEL_VERSIONS = {
     # v2: колёса отделены от корпуса (wheel_FL/FR/RL/RR), чтобы крутиться
     "cars/mini": 2, "cars/tractor": 2, "cars/suv": 2, "cars/sport": 2,
@@ -211,7 +215,8 @@ def _save_model_state(state):
 
 def models_outdated():
     state = _load_model_state()
-    return any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
+    return (any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
+            or state.get("_music", 1) < MUSIC_VERSION)
 
 
 def import_models(task):
@@ -242,6 +247,16 @@ def import_models(task):
 
 
 def import_audio(task):
+    state = _load_model_state()
+    if state.get("_music", 1) < MUSIC_VERSION:
+        log("обновление музыки до версии %d" % MUSIC_VERSION)
+        try:
+            if unreal.EditorAssetLibrary.does_directory_exist("/Game/XMT/Audio/Music"):
+                unreal.EditorAssetLibrary.delete_directory("/Game/XMT/Audio/Music")
+        except Exception as e:
+            unreal.log_warning("[XMT setup] не удалось удалить старую музыку: %s" % e)
+        state["_music"] = MUSIC_VERSION
+        _save_model_state(state)
     for sub, dest, loop in (("music", "/Game/XMT/Audio/Music", True), ("sfx", "/Game/XMT/Audio/Sfx", False)):
         task.enter_progress_frame(1, "Импорт звука: " + sub)
         folder = os.path.join(REPO_ASSETS, sub)

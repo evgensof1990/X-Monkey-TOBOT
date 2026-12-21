@@ -147,7 +147,8 @@ void AXMTStage::BuildCommonPost(bool bSpace)
 	S.bOverride_AutoExposureMaxBrightness = true;
 	S.AutoExposureMaxBrightness = bSpace ? 6.0f : 3.0f;
 	S.bOverride_AutoExposureBias = true;
-	S.AutoExposureBias = bSpace ? 0.3f : 0.6f;
+	// витрина: без поднятия экспозиции, иначе белые роботы выжигаются в сплошное белое пятно
+	S.AutoExposureBias = bSpace ? 0.3f : -0.1f;
 	S.bOverride_AutoExposureSpeedUp = true;
 	S.AutoExposureSpeedUp = 2.f;
 	S.bOverride_AutoExposureSpeedDown = true;
@@ -155,7 +156,7 @@ void AXMTStage::BuildCommonPost(bool bSpace)
 
 	// Кинематографичный вид: мягкое свечение, виньетка, лёгкое зерно, чуть приглушённые цвета.
 	S.bOverride_BloomIntensity = true;
-	S.BloomIntensity = 0.9f;
+	S.BloomIntensity = bSpace ? 0.9f : 0.6f;
 	S.bOverride_BloomThreshold = true;
 	S.BloomThreshold = 1.2f;
 	S.bOverride_VignetteIntensity = true;
@@ -412,7 +413,10 @@ void AXMTStage::ShowHero(int32 Slot, int32 HeroIndex, bool bCheer)
 	if (bChanged)
 	{
 		USkeletalMesh* Mesh = XMTAssets::SkeletalMesh(D.Rig);
+		// материалы прошлого героя не должны переехать на нового
+		C->EmptyOverrideMaterials();
 		C->SetSkeletalMeshAsset(Mesh);
+		XMTAssets::FixModelMaterials(C);
 		C->SetVisibility(Mesh != nullptr);
 		FallbackBodies[Slot]->SetVisibility(Mesh == nullptr);
 		if (Mesh == nullptr)

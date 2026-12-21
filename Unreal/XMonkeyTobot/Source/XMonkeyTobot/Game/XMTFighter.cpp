@@ -65,6 +65,7 @@ void AXMTFighter::SetupVisual(const FString& Folder, float HeightCm, const FLine
 	if (ModelMesh)
 	{
 		GetMesh()->SetSkeletalMeshAsset(ModelMesh);
+		XMTAssets::FixModelMaterials(GetMesh());
 		const FBoxSphereBounds B = ModelMesh->GetBounds();
 		const float H = FMath::Max(B.BoxExtent.Z * 2.f, 1.f);
 		const float Scale = HeightCm / H;

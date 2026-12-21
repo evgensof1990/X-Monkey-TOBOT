@@ -44,11 +44,14 @@ void AXMTHero::Init(int32 InHeroIndex, int32 InPlayerIndex, int32 InLives)
 		// модели машин после импорта смотрят назад, поэтому разворачиваем на 180°
 		const float Yaw = (Size.Y > Size.X ? 90.f : 0.f) + 180.f;
 		const float HalfHeight = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+		CarRoot = NewObject<USceneComponent>(this);
+		CarRoot->SetupAttachment(GetCapsuleComponent());
+		CarRoot->RegisterComponent();
 		for (UStaticMesh* M : Meshes)
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(M);
-			C->SetupAttachment(GetCapsuleComponent());
+			C->SetupAttachment(CarRoot);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetRelativeScale3D(FVector(Scale));
 			const FVector Center = Total.GetCenter();
@@ -182,10 +185,78 @@ void AXMTHero::SetCar(bool bOn)
 	GetMesh()->SetHiddenInGame(bOn);
 	GetCharacterMovement()->MaxWalkSpeed = Def().Speed * 100.f * (bOn ? 1.8f : 1.f);
 	GetCharacterMovement()->RotationRate = FRotator(0.f, bOn ? 420.f : 1080.f, 0.f);
+	// у машины слабое сцепление: нос поворачивает сразу, а скорость догоняет его с запозданием —
+	// так получается занос на поворотах и накат после отпускания стика
+	GetCharacterMovement()->GroundFriction = bOn ? 1.6f : 10.f;
+	GetCharacterMovement()->BrakingDecelerationWalking = bOn ? 700.f : 3500.f;
+	GetCharacterMovement()->MaxAcceleration = bOn ? 2600.f : 4000.f;
+	CarDrift = 0.f;
+	if (CarRoot)
+	{
+		CarRoot->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	}
 	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation(), Def().Primary, 1.4f, 0.35f);
 	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0, 0, 88.f), Def().Primary, 1.2f, 0.45f);
 	XMTAssets::PlaySfx(this, TEXT("transform"), 0.9f);
 	ActionLock = 0.25f;
+}
+
+void AXMTHero::TickCar(float Dt)
+{
+	if (!CarRoot)
+	{
+		return;
+	}
+	CarTime += Dt;
+	const FVector Vel = GetVelocity() * FVector(1.f, 1.f, 0.f);
+	const float Speed = Vel.Size();
+	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	// занос: угол между носом машины и тем, куда она на самом деле едет
+	float Slip = 0.f;
+	if (Speed > 250.f)
+	{
+		const FVector V = Vel / Speed;
+		Slip = FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Fwd, V).Z, FVector::DotProduct(Fwd, V)));
+		Slip = FMath::Clamp(Slip, -40.f, 40.f);
+	}
+	CarDrift = FMath::FInterpTo(CarDrift, Slip, Dt, 8.f);
+	const float SpeedK = FMath::Clamp(Speed / 900.f, 0.f, 1.f);
+	// корпус: крен наружу поворота, лёгкая тряска от дороги, а нос чуть «заносит» дальше
+	const float Roll = FMath::Clamp(-CarDrift * 0.22f, -7.f, 7.f);
+	const float Pitch = FMath::Sin(CarTime * 30.f) * 0.6f * SpeedK;
+	const float YawExtra = FMath::Clamp(-CarDrift * 0.35f, -12.f, 12.f);
+	CarRoot->SetRelativeRotation(FRotator(Pitch, YawExtra, Roll));
+	// наклонённый корпус приподнимаем, чтобы край не уходил в пол
+	CarRoot->SetRelativeLocation(FVector(0.f, 0.f, FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Roll))) * 70.f
+		+ FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Pitch))) * 120.f));
+
+	const bool bFlying = Def().Car.Contains(TEXT("plane")) || Def().Car.Contains(TEXT("heli")) || Def().Car.Contains(TEXT("griffon"));
+	const FVector Back = GetActorLocation() - Fwd * 150.f * Def().Size
+		- FVector(0.f, 0.f, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - 15.f);
+	DustTimer -= Dt;
+	SkidSoundTimer -= Dt;
+	EngineTimer -= Dt;
+	if (!bFlying && FMath::Abs(Slip) > 12.f && DustTimer <= 0.f)
+	{
+		// дым из-под колёс в заносе
+		DustTimer = 0.05f;
+		AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, Back + FMath::VRand() * 25.f, FLinearColor(0.75f, 0.78f, 0.85f), 0.45f, 0.45f);
+	}
+	else if (Speed > 300.f && DustTimer <= 0.f)
+	{
+		DustTimer = 0.18f;
+		AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, Back + FMath::VRand() * 15.f, FLinearColor(0.6f, 0.62f, 0.68f), 0.25f, 0.35f);
+	}
+	if (!bFlying && FMath::Abs(Slip) > 18.f && SkidSoundTimer <= 0.f)
+	{
+		SkidSoundTimer = 0.4f;
+		XMTAssets::PlaySfx(this, TEXT("skid"), 0.35f, 0.08f);
+	}
+	if (Speed > 100.f && EngineTimer <= 0.f)
+	{
+		EngineTimer = 0.35f;
+		XMTAssets::PlaySfx(this, TEXT("engine"), 0.25f, 0.05f);
+	}
 }
 
 void AXMTHero::StartSuper()
@@ -488,6 +559,7 @@ void AXMTHero::Tick(float DeltaSeconds)
 	// машина сбивает злодеев на ходу
 	if (bCar)
 	{
+		TickCar(DeltaSeconds);
 		const float Speed = GetVelocity().Size2D();
 		for (auto It = RamCooldown.CreateIterator(); It; ++It)
 		{

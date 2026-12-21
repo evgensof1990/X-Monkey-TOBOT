@@ -369,7 +369,7 @@ void AXMTMonkey::Tick(float DeltaSeconds)
 		LaughTimer -= DeltaSeconds;
 		if (FMath::FRand() < DeltaSeconds * 4.f)
 		{
-			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation() + FVector(FMath::FRandRange(-30, 30), FMath::FRandRange(-30, 30), 110.f),
+			AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, GetActorLocation() + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 110.f),
 				FLinearColor(1.f, 0.9f, 0.2f), 0.18f, 0.4f, FVector::ZeroVector, false);
 		}
 		if (LaughTimer <= 0.f)

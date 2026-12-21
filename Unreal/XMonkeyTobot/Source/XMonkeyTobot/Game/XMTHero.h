@@ -77,6 +77,8 @@ private:
 	float SuperMeter = 0.f;
 	float SuperTime = -1.f;
 	TWeakObjectPtr<AXMTFighter> SuperTarget;
+	// кого уже задел текущий суперудар (чтобы рывок не бил одного и того же каждый кадр)
+	TSet<TWeakObjectPtr<AActor>> SuperHitOnce;
 	TWeakObjectPtr<AXMTFx> SuperFx;
 	FVector SuperDir = FVector::ForwardVector;
 

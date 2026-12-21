@@ -93,6 +93,10 @@ const TArray<FXMTHeroDef>& XMT::Heroes()
 		TEXT("robots/a_sleek"), TEXT("cars/ioniq"), 6.0f, 1.05f, 105.f, 1.0f, EXMTSuper::Shockwave,
 		TEXT("Электро-рывок"), TEXT("Быстрый и бесшумный электромобиль."),
 		TEXT("Проносится синей молнией сквозь злодеев, в конце — электроволна."));
+	Add(TEXT("TW"), TEXT("Тобот Твинс"), TEXT("БРАТЬЯ"), TEXT("1f6ff0"), TEXT("e8262c"), TEXT("7df0ff"),
+		TEXT("robots/twin"), TEXT("cars/mini"), 5.6f, 1.05f, 108.f, 1.0f, EXMTSuper::Shockwave,
+		TEXT("Соединение братьев"), TEXT("Два брата-робота. Превращаются в мини-купер."),
+		TEXT("Братья соединяются в огромного робота и бьют по земле сверхударом."));
 
 	return List;
 }

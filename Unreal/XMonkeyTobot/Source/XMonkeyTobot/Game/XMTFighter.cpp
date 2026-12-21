@@ -16,7 +16,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 
 static TAutoConsoleVariable<float> CVarModelYaw(
-	TEXT("xmt.ModelYaw"), 0.f,
+	TEXT("xmt.ModelYaw"), -90.f,
 	TEXT("Поворот моделей персонажей (градусы), если после импорта они смотрят не туда. Например: xmt.ModelYaw -90"));
 
 AXMTFighter::AXMTFighter()

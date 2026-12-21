@@ -105,3 +105,10 @@
 * `robots/centurion.glb` (большой робот интеграции и слияние Твинс) — "Centurion Heavy Assault Mech" by Lagst (Sketchfab), Sketchfab Standard License. Кости переименованы под Mixamo, движения перенесены с X-12, перекрашивается в цвета тоботов.
 
 * `cars/firetruck.glb` (машина Огнеборца L) — "Mitsubishi Fuso Canter Crew Cab FireTruck" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0. Упрощена с 2,2 млн до 88 тыс. треугольников, салон убран.
+
+## Дополнительные движения
+
+* «Universal Animation Library» и «Universal Animation Library 2» by **Quaternius** (https://quaternius.com), лицензия CC0 1.0 (общественное достояние).
+  Перенесены на скелеты всех героев и обезьян: джеб, кросс, хук, отлёт от удара, удар в голову, кувырок, поза прыжка,
+  приземление, падение, танец, стрельба из пистолета, стойка с пистолетом, царапанье, бросок, спринт.
+* «Летящий пинок» (`airkick`) поставлен вручную в Blender для этой игры.

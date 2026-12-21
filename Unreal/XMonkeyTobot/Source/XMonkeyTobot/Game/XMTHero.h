@@ -65,7 +65,13 @@ private:
 	int32 ComboStep = 0;
 	float ComboWindow = 0.f;
 	float AttackHitTime = -1.f;
-	int32 PendingAttack = -1;      // 0..2 серия, 3 удар ногой в прыжке
+	int32 PendingAttack = -1;      // 0..2 удары рукой, 3 пинок-добивание, 4 удар ногой в прыжке
+	// двойной прыжок: на втором толчке герой делает сальто
+	float FlipTime = -1.f;
+	FQuat FlipBaseRot = FQuat::Identity;
+	FVector FlipBaseLoc = FVector::ZeroVector;
+	void StartFlip();
+	void TickFlip(float Dt);
 	bool bQueuedAttack = false;
 
 	// машина

@@ -129,6 +129,35 @@ float AXMTFighter::PlayAnim(const FString& Name, bool bLoop, float Rate)
 	return Anim->GetPlayLength() / FMath::Max(Rate, 0.01f);
 }
 
+bool AXMTFighter::HasAnim(const FString& Name)
+{
+	if (Rig.IsEmpty())
+	{
+		return false;
+	}
+	if (TObjectPtr<UAnimSequence>* Found = AnimCache.Find(Name))
+	{
+		return *Found != nullptr;
+	}
+	UAnimSequence* Anim = XMTAssets::Anim(Rig, Name, false);
+	AnimCache.Add(Name, Anim);
+	return Anim != nullptr;
+}
+
+float AXMTFighter::PlayAnimAny(std::initializer_list<const TCHAR*> Names, bool bLoop, float Rate)
+{
+	const TCHAR* Last = nullptr;
+	for (const TCHAR* N : Names)
+	{
+		Last = N;
+		if (HasAnim(N))
+		{
+			return PlayAnim(N, bLoop, Rate);
+		}
+	}
+	return Last ? PlayAnim(Last, bLoop, Rate) : 0.f;
+}
+
 void AXMTFighter::UpdateLocomotion()
 {
 	if (AnimRemaining > 0.f || !IsAlive() || DownTimer > 0.f)
@@ -138,9 +167,10 @@ void AXMTFighter::UpdateLocomotion()
 	const UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (Move->IsFalling())
 	{
-		if (CurrentAnim != TEXT("jump"))
+		// в воздухе — поза прыжка ниндзя (новое движение), если её нет — старый прыжок
+		if (CurrentAnim != TEXT("jump") && CurrentAnim != TEXT("airpose"))
 		{
-			PlayAnim(TEXT("jump"), true, 0.8f);
+			PlayAnimAny({ TEXT("airpose"), TEXT("jump") }, true, 0.8f);
 		}
 		return;
 	}
@@ -197,7 +227,7 @@ bool AXMTFighter::ReceiveHit(const FXMTHit& Hit)
 	{
 		DownTimer = 999.f;
 		StunTimer = 0.f;
-		PlayAnim(TEXT("down"), false);
+		PlayAnimAny({ TEXT("death"), TEXT("down") }, false);
 		OnKilled(Hit.Source);
 		return true;
 	}
@@ -209,7 +239,19 @@ bool AXMTFighter::ReceiveHit(const FXMTHit& Hit)
 	else
 	{
 		StunTimer = FMath::Max(StunTimer, Hit.Stun * K);
-		PlayAnim(TEXT("hurt"), false, 1.4f);
+		// разные реакции на удар: сильный отбрасывает, лёгкий — в голову или в корпус
+		if (Hit.Knock > 250.f)
+		{
+			PlayAnimAny({ TEXT("knockback"), TEXT("hurt") }, false, 1.3f);
+		}
+		else if (FMath::RandBool())
+		{
+			PlayAnimAny({ TEXT("hithead"), TEXT("hurt") }, false, 1.4f);
+		}
+		else
+		{
+			PlayAnim(TEXT("hurt"), false, 1.4f);
+		}
 	}
 	return true;
 }

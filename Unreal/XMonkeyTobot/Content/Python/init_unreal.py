@@ -34,11 +34,20 @@ MODEL_VERSIONS = {
     "cars/mini": 2, "cars/tractor": 2, "cars/suv": 2, "cars/sport": 2,
     "cars/lambo": 2, "cars/cross": 2, "cars/firetruck": 2, "cars/ioniq": 2,
     # v2: подол плаща S не тянется за ногами и в руку
-    "robots/cowgirl": 2,
+    "robots/cowgirl": 3,
     # v2: ноги X заново привязаны к костям бедра, голени и стопы
-    "robots/x_armor": 2,
+    "robots/x_armor": 3,
     # v2: шерсть под мышкой ходит с рукой, внутри тела закрыты дыры
-    "monkeys/orangutan": 2,
+    "monkeys/orangutan": 3,
+    # v2/v3: 16 новых движений (серии ударов, летящий пинок, сальто, стрельба, танец, царапанье)
+    # и красный кузов минивэна Z
+    "monkeys/chimp": 2, "monkeys/lava_monster": 2, "monkeys/macaque": 2,
+    "monkeys/muscular": 2, "monkeys/simio": 2, "monkeys/trooper": 2,
+    "robots/a_sleek": 2, "robots/b_tank": 2, "robots/centurion": 2,
+    "robots/d_light": 2, "robots/h_winged": 2, "robots/medic": 2,
+    "robots/patrol": 2, "robots/pi_warrior": 2, "robots/r_train": 2,
+    "robots/t_heavy": 2, "robots/twin": 2, "robots/z_bulky": 2,
+    "x12_mech": 2, "x12_mech_noshield": 2, "cars/minivan": 2,
 }
 
 # Какие модели нужны игре. Пути — относительно assets/models (без .glb).

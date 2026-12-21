@@ -142,10 +142,14 @@ void AXMTHero::DoAttack()
 	}
 	if (GetCharacterMovement()->IsFalling())
 	{
-		PendingAttack = 3;
-		PlayAnim(TEXT("kick"), false, 1.5f);
-		AttackHitTime = 0.12f;
-		ActionLock = 0.35f;
+		// удар ногой в прыжке: отдельное движение «летящий пинок» и рывок вперёд-вниз
+		TickFlip(1.f); // если шло сальто — сразу выпрямляемся
+		PendingAttack = 4;
+		PlayAnimAny({ TEXT("airkick"), TEXT("kick") }, false, 1.1f);
+		AttackHitTime = 0.16f;
+		ActionLock = 0.4f;
+		LaunchCharacter(GetActorForwardVector() * 650.f + FVector(0.f, 0.f, 120.f), true, true);
+		XMTAssets::PlaySfx(this, TEXT("whoosh"), 0.4f, 0.1f);
 		return;
 	}
 	if (ComboWindow <= 0.f)
@@ -153,29 +157,73 @@ void AXMTHero::DoAttack()
 		ComboStep = 0;
 	}
 	PendingAttack = ComboStep;
-	static const TCHAR* Names[3] = { TEXT("punch"), TEXT("punch2"), TEXT("kick") };
+	// серия из четырёх: джеб, кросс, хук, пинок. Если новых движений нет — старые удары
 	const float Rate = 1.35f + (Def().Speed - 5.f) * 0.12f;
-	const float Len = PlayAnim(Names[ComboStep], false, Rate);
-	AttackHitTime = ComboStep == 2 ? 0.2f : 0.13f;
+	float Len = 0.f;
+	switch (ComboStep)
+	{
+	case 0: Len = PlayAnimAny({ TEXT("jab"), TEXT("punch") }, false, Rate * 1.1f); break;
+	case 1: Len = PlayAnimAny({ TEXT("cross"), TEXT("punch2") }, false, Rate * 1.1f); break;
+	case 2: Len = PlayAnimAny({ TEXT("hook"), TEXT("punch") }, false, Rate); break;
+	default: Len = PlayAnim(TEXT("kick"), false, Rate); break;
+	}
+	AttackHitTime = ComboStep == 3 ? 0.2f : 0.13f;
 	ActionLock = FMath::Clamp(Len * 0.55f, 0.24f, 0.5f);
 	ComboWindow = ActionLock + 0.35f;
-	ComboStep = (ComboStep + 1) % 3;
+	ComboStep = (ComboStep + 1) % 4;
 	XMTAssets::PlaySfx(this, TEXT("whoosh"), 0.35f, 0.15f);
 
 	// небольшой шаг вперёд с ударом — ощущение веса
-	LaunchCharacter(GetActorForwardVector() * (PendingAttack == 2 ? 380.f : 220.f), true, false);
+	LaunchCharacter(GetActorForwardVector() * (PendingAttack == 3 ? 380.f : 220.f), true, false);
+}
+
+void AXMTHero::StartFlip()
+{
+	if (FlipTime >= 0.f)
+	{
+		return;
+	}
+	FlipTime = 0.f;
+	FlipBaseRot = GetMesh()->GetRelativeRotation().Quaternion();
+	FlipBaseLoc = GetMesh()->GetRelativeLocation();
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0.f, 0.f, 70.f), Def().Primary, 0.8f, 0.3f);
+}
+
+void AXMTHero::TickFlip(float Dt)
+{
+	if (FlipTime < 0.f)
+	{
+		return;
+	}
+	static constexpr float FlipLen = 0.5f;
+	FlipTime += Dt;
+	const bool bDone = FlipTime >= FlipLen || !GetCharacterMovement()->IsFalling();
+	// вращение вокруг поперечной оси героя через центр капсулы — переднее сальто
+	const float T = bDone ? 1.f : FMath::InterpEaseInOut(0.f, 1.f, FlipTime / FlipLen, 1.6f);
+	const FQuat Q(FVector::RightVector, FMath::DegreesToRadians(360.f * T));
+	GetMesh()->SetRelativeLocationAndRotation(Q.RotateVector(FlipBaseLoc), Q * FlipBaseRot);
+	if (bDone)
+	{
+		GetMesh()->SetRelativeLocationAndRotation(FlipBaseLoc, FlipBaseRot);
+		FlipTime = -1.f;
+	}
 }
 
 void AXMTHero::ResolveAttack()
 {
 	const float S = Def().Size;
-	const bool bFinisher = PendingAttack >= 2;
+	const bool bFinisher = PendingAttack >= 3;
+	const bool bHook = PendingAttack == 2;
 	const TArray<AXMTFighter*> Targets = FindTargets(75.f * S, 80.f * S);
 	for (AXMTFighter* F : Targets)
 	{
 		if (bFinisher)
 		{
 			HitFighter(F, 14.f, 650.f, 280.f, true, 0.6f);
+		}
+		else if (bHook)
+		{
+			HitFighter(F, 10.f, 300.f, 60.f, false, 0.5f);
 		}
 		else
 		{
@@ -554,6 +602,7 @@ void AXMTHero::Tick(float DeltaSeconds)
 	}
 
 	TickSuper(DeltaSeconds);
+	TickFlip(DeltaSeconds);
 
 	const bool bCanAct = !IsBusy() && SuperTime < 0.f;
 
@@ -576,11 +625,24 @@ void AXMTHero::Tick(float DeltaSeconds)
 	{
 		SetCar(!bCar);
 	}
-	else if (Pad.bJump && bCanAct && !bCar && !GetCharacterMovement()->IsFalling())
+	else if (Pad.bJump && bCanAct && !bCar && JumpCurrentCount < 2)
 	{
-		Jump();
-		XMTAssets::PlaySfx(this, TEXT("jump"), 0.5f);
-		PlayAnim(TEXT("jump"), false, 0.9f);
+		const bool bSecond = GetCharacterMovement()->IsFalling();
+		if (bSecond)
+		{
+			// второй прыжок в воздухе: толчок вверх и сальто
+			JumpCurrentCount = 2;
+			LaunchCharacter(FVector(0.f, 0.f, GetCharacterMovement()->JumpZVelocity * 0.9f), false, true);
+			XMTAssets::PlaySfx(this, TEXT("jump"), 0.6f, 0.2f);
+			PlayAnimAny({ TEXT("airpose"), TEXT("jump") }, true, 1.2f);
+			StartFlip();
+		}
+		else
+		{
+			Jump();
+			XMTAssets::PlaySfx(this, TEXT("jump"), 0.5f);
+			PlayAnim(TEXT("jump"), false, 0.9f);
+		}
 	}
 	if (Pad.bAttack)
 	{

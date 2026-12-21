@@ -280,7 +280,22 @@ def run_setup():
 
 
 _handle = None
-_need_setup = not os.path.isfile(MARKER) or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface")
+
+
+def _in_editor():
+    # В режиме игры (Играть.bat, -game) функции редактора недоступны, настройка там не нужна
+    try:
+        args = unreal.SystemLibrary.get_command_line().lower().split()
+    except Exception:
+        args = []
+    return "-game" not in args and hasattr(unreal, "EditorAssetLibrary")
+
+
+def _need_setup_now():
+    try:
+        return not os.path.isfile(MARKER) or not unreal.EditorAssetLibrary.does_asset_exist("/Game/XMT/Materials/M_XMT_Surface")
+    except Exception:
+        return False
 
 
 def _tick(_dt):
@@ -289,7 +304,7 @@ def _tick(_dt):
     if reg.is_loading_assets():
         return
     unreal.unregister_slate_post_tick_callback(_handle)
-    if _need_setup:
+    if _need_setup_now():
         try:
             run_setup()
         except Exception as e:
@@ -300,4 +315,5 @@ def _tick(_dt):
         unreal.log_warning("[XMT setup] отчёт не записан: %s" % e)
 
 
-_handle = unreal.register_slate_post_tick_callback(_tick)
+if _in_editor():
+    _handle = unreal.register_slate_post_tick_callback(_tick)

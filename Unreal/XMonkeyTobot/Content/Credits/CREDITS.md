@@ -105,3 +105,45 @@
 * `robots/centurion.glb` (большой робот интеграции и слияние Твинс) — "Centurion Heavy Assault Mech" by Lagst (Sketchfab), Sketchfab Standard License. Кости переименованы под Mixamo, движения перенесены с X-12, перекрашивается в цвета тоботов.
 
 * `cars/firetruck.glb` (машина Огнеборца L) — "Mitsubishi Fuso Canter Crew Cab FireTruck" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0. Упрощена с 2,2 млн до 88 тыс. треугольников, салон убран.
+
+## Дополнительные движения
+
+* «Universal Animation Library» и «Universal Animation Library 2» by **Quaternius** (https://quaternius.com), лицензия CC0 1.0 (общественное достояние).
+  Перенесены на скелеты всех героев и обезьян: джеб, кросс, хук, отлёт от удара, удар в голову, кувырок, поза прыжка,
+  приземление, падение, танец, стрельба из пистолета, стойка с пистолетом, царапанье, бросок, спринт.
+* «Летящий пинок» (`airkick`) поставлен вручную в Blender для этой игры.
+
+## Бластеры (`assets/models/blasters/`)
+
+Модели с Sketchfab, лицензия CC Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/). Изменены: повёрнуты стволом вперёд, отцентрированы, упрощены (до 9000 треугольников), текстуры уменьшены до 1024 px.
+
+* `x.glb` (Тобот X, винтовка) — "Sci Fi Weapon. Gameready Gun / Rifle." (https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca) by gbarzu (@gbarzu).
+* `d.glb` (Тобот D, пистолет) — "sci-fi pistol" (https://sketchfab.com/3d-models/sci-fi-pistol-e5756366246c4704bdece8786feb2fcb) by Korneev Nikita Kirillovich (@nikitakorneev89).
+* `y.glb` (Тобот Y, пистолет) — "Sci-fi Pistol Game-Ready" (https://sketchfab.com/3d-models/sci-fi-pistol-game-ready-1613f084d05d461ca9dd87dde66cdb3b) by Ali haghshenas (@alihaghshenas821).
+* `z.glb` (Тобот Z, дробовик) — "Sci-fi shotgun" (https://sketchfab.com/3d-models/sci-fi-shotgun-d990b7bd78b7465085c9a90fa190e4fc) by Eugen Vahrushin (@eugen_vahrushin).
+* `pi.glb` (Тобот PI, винтовка) — "AR-H470" (https://sketchfab.com/3d-models/ar-h470-4b38c160243743d681d6fdaf3bd77ddb) by Frostoise (@Frostoise).
+* `w.glb` (Тобот W, пистолет) — "Sci-fi pistol" (https://sketchfab.com/3d-models/sci-fi-pistol-c23394d709d14772adf355da84408edc) by Eugen Vahrushin (@eugen_vahrushin).
+* `h.glb` (Тобот H, тяжёлая пушка) — "Heavy Sci-Fi Laser Cannon / Weapon" (https://sketchfab.com/3d-models/heavy-sci-fi-laser-cannon-weapon-4826a9e0a04c492baffd54bed340ad4c) by SUrusso613 (@SUrquh613).
+* `p.glb` (Тобот P, пистолет) — "Sci-fi -LaserGun - GameReady" (https://sketchfab.com/3d-models/sci-fi-lasergun-gameready-2a0fff244c494c8e895046afeba4077b) by Ali haghshenas (@alihaghshenas821).
+* `l.glb` (Тобот L, дробовик) — "Sci-fi Super Shotgun" (https://sketchfab.com/3d-models/sci-fi-super-shotgun-5929e6949d1e421e927116e117248f07) by tnnv (@tnnv).
+* `b.glb` (Тобот B, гранатомёт) — "Game Ready PBR Grenade Launcher GL-06" (https://sketchfab.com/3d-models/game-ready-pbr-grenade-launcher-gl-06-c06031637904402c85179bfce8b73e28) by Leo_Newman (@Leo_Newman).
+* `e.glb` (Тобот E, винтовка) — "Sci-fi rifle M13-Gaus" (https://sketchfab.com/3d-models/sci-fi-rifle-m13-gaus-648847589fec4ecc9b91d7cdcc9c4d84) by DigitalTales (@irons).
+* `s.glb` (Тобот S, футуристический револьвер) — "Sci-Fi Revolver" (https://sketchfab.com/3d-models/sci-fi-revolver-510b94b7c0f44a15b1d92054f8b4cf2f) by Ahsan.Faraz (@Ahsan.Faraz).
+* `a.glb` (Тобот A, винтовка) — "Energy Rifle - Weapon Design" (https://sketchfab.com/3d-models/energy-rifle-weapon-design-3792aecdb5014f7183912d775e16c30e) by Michael Wright (@rawer).
+* `tw.glb` (Тобот TW, дробовик) — "Quad Barrel Shotgun" (https://sketchfab.com/3d-models/quad-barrel-shotgun-a564c7b0d4194577baf49e6c5066635d) by soidev (@soidev).
+
+## Авторы музыки
+
+Треки взяты с OpenGameArt.org, файлы не изменены (только переименованы).
+
+* `music_title.ogg` (меню и выбор героя) — **"Initiate Landing"** by **Alexandr Zhelanov**
+  (https://opengameart.org/content/initiate-landing), лицензия CC-BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Автор: https://soundcloud.com/alexandr-zhelanov
+* `music_level.ogg` (бой на уровне) — **"Through Space"** by **maxstack**
+  (https://opengameart.org/content/through-space), лицензия CC-BY-SA 3.0
+  (https://creativecommons.org/licenses/by-sa/3.0/).
+* `music_boss.wav` (бой с боссом) — **"Epic Boss Battle [Seamlessly Looping]"** by **Juhani Junkala (SubspaceAudio)**
+  (https://opengameart.org/content/boss-battle-music), лицензия CC0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Остальные треки `music_*.ogg` созданы скриптом `tools/make_music.py`.

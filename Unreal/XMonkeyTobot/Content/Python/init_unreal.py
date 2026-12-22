@@ -71,6 +71,9 @@ MODELS = [
     # космос и эффекты
     "space/ship", "space/saucer", "space/flagship",
     "giant/giant_mech", "city/kaiju", "vehicles/rover",
+    # бластеры тоботов (у T пока бластер из простых форм)
+    "blasters/x", "blasters/d", "blasters/y", "blasters/z", "blasters/pi", "blasters/w", "blasters/h",
+    "blasters/p", "blasters/l", "blasters/b", "blasters/e", "blasters/s", "blasters/a", "blasters/tw",
 ]
 
 

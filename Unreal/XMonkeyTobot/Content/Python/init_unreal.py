@@ -29,16 +29,29 @@ MODEL_STATE = os.path.join(PROJECT_DIR, "Saved", "xmt_model_versions.json")
 
 # Версии моделей. Когда файл .glb в репозитории меняется, поднимаем здесь его номер:
 # редактор удалит старую копию и импортирует модель заново. Остальные не трогаются.
+# Версия музыки: когда треки в assets/music меняются, поднимаем номер — папка музыки
+# в проекте удаляется и импортируется заново.
+MUSIC_VERSION = 3
+
 MODEL_VERSIONS = {
     # v2: колёса отделены от корпуса (wheel_FL/FR/RL/RR), чтобы крутиться
     "cars/mini": 2, "cars/tractor": 2, "cars/suv": 2, "cars/sport": 2,
     "cars/lambo": 2, "cars/cross": 2, "cars/firetruck": 2, "cars/ioniq": 2,
     # v2: подол плаща S не тянется за ногами и в руку
-    "robots/cowgirl": 2,
+    "robots/cowgirl": 3,
     # v2: ноги X заново привязаны к костям бедра, голени и стопы
-    "robots/x_armor": 2,
+    "robots/x_armor": 3,
     # v2: шерсть под мышкой ходит с рукой, внутри тела закрыты дыры
-    "monkeys/orangutan": 2,
+    "monkeys/orangutan": 3,
+    # v2/v3: 16 новых движений (серии ударов, летящий пинок, сальто, стрельба, танец, царапанье)
+    # и красный кузов минивэна Z
+    "monkeys/chimp": 2, "monkeys/lava_monster": 2, "monkeys/macaque": 2,
+    "monkeys/muscular": 2, "monkeys/simio": 2, "monkeys/trooper": 2,
+    "robots/a_sleek": 2, "robots/b_tank": 2, "robots/centurion": 2,
+    "robots/d_light": 2, "robots/h_winged": 2, "robots/medic": 2,
+    "robots/patrol": 2, "robots/pi_warrior": 2, "robots/r_train": 2,
+    "robots/t_heavy": 2, "robots/twin": 2, "robots/z_bulky": 2,
+    "x12_mech": 2, "x12_mech_noshield": 2, "cars/minivan": 2,
 }
 
 # Какие модели нужны игре. Пути — относительно assets/models (без .glb).
@@ -58,6 +71,9 @@ MODELS = [
     # космос и эффекты
     "space/ship", "space/saucer", "space/flagship",
     "giant/giant_mech", "city/kaiju", "vehicles/rover",
+    # бластеры тоботов
+    "blasters/t", "blasters/x", "blasters/d", "blasters/y", "blasters/z", "blasters/pi", "blasters/w", "blasters/h",
+    "blasters/p", "blasters/l", "blasters/b", "blasters/e", "blasters/s", "blasters/a", "blasters/tw",
 ]
 
 
@@ -202,7 +218,19 @@ def _save_model_state(state):
 
 def models_outdated():
     state = _load_model_state()
-    return any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
+    return (any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
+            or state.get("_music", 1) < MUSIC_VERSION
+            or models_missing())
+
+
+def models_missing():
+    # новая модель в assets/models (например, blasters/t), которой ещё нет в проекте
+    base = os.path.join(REPO_ASSETS, "models")
+    for rel in MODELS:
+        src = os.path.join(base, rel.replace("/", os.sep) + ".glb")
+        if os.path.isfile(src) and not folder_has_assets("/Game/XMT/Models/" + rel):
+            return True
+    return False
 
 
 def import_models(task):
@@ -233,6 +261,16 @@ def import_models(task):
 
 
 def import_audio(task):
+    state = _load_model_state()
+    if state.get("_music", 1) < MUSIC_VERSION:
+        log("обновление музыки до версии %d" % MUSIC_VERSION)
+        try:
+            if unreal.EditorAssetLibrary.does_directory_exist("/Game/XMT/Audio/Music"):
+                unreal.EditorAssetLibrary.delete_directory("/Game/XMT/Audio/Music")
+        except Exception as e:
+            unreal.log_warning("[XMT setup] не удалось удалить старую музыку: %s" % e)
+        state["_music"] = MUSIC_VERSION
+        _save_model_state(state)
     for sub, dest, loop in (("music", "/Game/XMT/Audio/Music", True), ("sfx", "/Game/XMT/Audio/Sfx", False)):
         task.enter_progress_frame(1, "Импорт звука: " + sub)
         folder = os.path.join(REPO_ASSETS, sub)

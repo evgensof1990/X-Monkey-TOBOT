@@ -38,7 +38,7 @@ namespace XMTAssets
 	/** Модель со скелетом из папки /Game/XMT/Models/<Folder>. */
 	USkeletalMesh* SkeletalMesh(const FString& Folder);
 	/** Движение по имени: idle, walk, run, punch, punch2, kick, jump, hurt, down, getup, cheer. */
-	UAnimSequence* Anim(const FString& Folder, const FString& Name);
+	UAnimSequence* Anim(const FString& Folder, const FString& Name, bool bReport = true);
 	/**
 	 * Подгонка модели по позе, которую реально показывает движение. У некоторых ригов
 	 * (Character Creator со scaleCompensation, Тобот A) вершины хранятся в другом масштабе,

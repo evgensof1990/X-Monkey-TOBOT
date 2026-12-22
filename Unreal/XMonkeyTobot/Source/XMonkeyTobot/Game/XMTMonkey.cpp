@@ -312,7 +312,7 @@ void AXMTMonkey::TickBoss(float Dt, AXMTHero* Target)
 	if (BossMove == 0 && ToT.Size2D() < Reach + 30.f && BossTimer > 0.6f && FMath::FRand() < Dt * 1.2f)
 	{
 		SetActorRotation(FRotator(0.f, ToT.Rotation().Yaw, 0.f));
-		PlayAnim(TEXT("punch"), false, 1.1f);
+		PlayAnimAny({ TEXT("hook"), TEXT("punch") }, false, 1.0f);
 		StateTimer = 0.35f;
 		State = EState::WindUp;
 	}
@@ -394,7 +394,8 @@ void AXMTMonkey::Tick(float DeltaSeconds)
 	CurrentTarget = Target;
 	if (!Target)
 	{
-		PlayAnim(TEXT("cheer"), true);
+		// героев не осталось — обезьяны пляшут
+		PlayAnimAny({ TEXT("dance"), TEXT("cheer") }, true);
 		return;
 	}
 
@@ -446,7 +447,17 @@ void AXMTMonkey::Tick(float DeltaSeconds)
 			SetActorRotation(FRotator(0.f, ToT.Rotation().Yaw, 0.f));
 			State = EState::WindUp;
 			StateTimer = Kind == EXMTMonkeyKind::Small ? 0.38f : 0.6f;
-			PlayAnim(FMath::RandBool() ? TEXT("punch") : TEXT("punch2"), false, Kind == EXMTMonkeyKind::Small ? 1.1f : 0.8f);
+			{
+				// у обезьян разные удары: джеб, кросс, хук, царапанье; если новых движений нет — старые
+				const float R = Kind == EXMTMonkeyKind::Small ? 1.1f : 0.8f;
+				switch (FMath::RandRange(0, 3))
+				{
+				case 0: PlayAnimAny({ TEXT("jab"), TEXT("punch") }, false, R); break;
+				case 1: PlayAnimAny({ TEXT("cross"), TEXT("punch2") }, false, R); break;
+				case 2: PlayAnimAny({ TEXT("hook"), TEXT("punch") }, false, R); break;
+				default: PlayAnimAny({ TEXT("scratch"), TEXT("punch2") }, false, R * 1.4f); break;
+				}
+			}
 			Flash(FLinearColor(1.f, 0.2f, 0.05f), 2.f); // красная вспышка — сигнал «сейчас ударю»
 		}
 		UpdateLocomotion();

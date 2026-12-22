@@ -12,6 +12,15 @@ enum class EXMTSuper : uint8
 	Shockwave     // остальные: ударная волна цвета героя
 };
 
+/** Вид бластера героя: у каждого свой характер стрельбы. */
+enum class EXMTBlaster : uint8
+{
+	Pistol,    // частые лёгкие выстрелы
+	Rifle,     // быстрые дальние выстрелы, пробивают насквозь
+	Shotgun,   // три заряда веером
+	Cannon     // медленный тяжёлый заряд со взрывом
+};
+
 /** Описание одного героя. Чтобы поменять скорость или силу — правьте XMTTypes.cpp. */
 struct FXMTHeroDef
 {
@@ -31,6 +40,8 @@ struct FXMTHeroDef
 	FString SuperName;
 	FString Desc;
 	FString SuperDesc;
+	EXMTBlaster Blaster = EXMTBlaster::Pistol;
+	FString BlasterModel;     // папка модели бластера внутри /Game/XMT/Models (если нет — простая модель из форм)
 };
 
 enum class EXMTMonkeyKind : uint8

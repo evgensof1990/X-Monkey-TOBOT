@@ -147,7 +147,7 @@ USkeletalMesh* XMTAssets::SkeletalMesh(const FString& Folder)
 	return nullptr;
 }
 
-UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
+UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name, bool bReport)
 {
 	TArray<FAssetData> Found;
 	Gather(FString(ModelsRoot) + Folder, UAnimSequence::StaticClass(), Found);
@@ -204,6 +204,10 @@ UAnimSequence* XMTAssets::Anim(const FString& Folder, const FString& Name)
 		return Cast<UAnimSequence>(Best->GetAsset());
 	}
 
+	if (!bReport)
+	{
+		return nullptr;
+	}
 	// Подсказка на экране, чтобы по фото было видно, что именно не нашлось
 	TArray<FString> Names;
 	for (const FAssetData& A : Found)

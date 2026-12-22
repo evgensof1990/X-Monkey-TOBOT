@@ -16,6 +16,7 @@ struct FXMTPadState
 	bool bJump = false;
 	bool bTransform = false;
 	bool bSuper = false;
+	bool bShoot = false;
 };
 
 UCLASS()
@@ -65,7 +66,22 @@ private:
 	int32 ComboStep = 0;
 	float ComboWindow = 0.f;
 	float AttackHitTime = -1.f;
-	int32 PendingAttack = -1;      // 0..2 серия, 3 удар ногой в прыжке
+	int32 PendingAttack = -1;      // 0..2 удары рукой, 3 пинок-добивание, 4 удар ногой в прыжке
+	// двойной прыжок: на втором толчке герой делает сальто
+	float FlipTime = -1.f;
+	FQuat FlipBaseRot = FQuat::Identity;
+	FVector FlipBaseLoc = FVector::ZeroVector;
+	void StartFlip();
+	void TickFlip(float Dt);
+
+	// бластер: появляется в правой руке при выстреле и прячется через пару секунд
+	UPROPERTY() TObjectPtr<USceneComponent> GunRoot;
+	float GunLength = 45.f;      // длина модели бластера, см (дуло — на конце)
+	float GunShowTimer = 0.f;
+	float ShootCooldown = 0.f;
+	void BuildGun();
+	void Shoot();
+	void TickGun(float Dt);
 	bool bQueuedAttack = false;
 
 	// машина

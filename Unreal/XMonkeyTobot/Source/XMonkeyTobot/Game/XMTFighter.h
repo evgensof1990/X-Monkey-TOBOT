@@ -55,6 +55,9 @@ protected:
 	void SetupVisual(const FString& Folder, float HeightCm, const FLinearColor& FallbackColor);
 	/** Проиграть движение. Возвращает его длину в секундах (0 — движения нет). */
 	float PlayAnim(const FString& Name, bool bLoop, float Rate = 1.f);
+	/** Играет первое движение из списка, которое есть у модели (новые движения с запасным вариантом). */
+	float PlayAnimAny(std::initializer_list<const TCHAR*> Names, bool bLoop, float Rate = 1.f);
+	bool HasAnim(const FString& Name);
 	/** Ходьба/бег/стойка в зависимости от скорости, если ничего другого не играет. */
 	void UpdateLocomotion();
 

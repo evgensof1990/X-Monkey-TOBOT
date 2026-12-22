@@ -1,6 +1,9 @@
 ﻿#include "Game/XMTHero.h"
 #include "Game/XMTDirector.h"
 #include "Game/XMTFx.h"
+#include "Game/XMTBolt.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
 #include "Game/XMTMonkey.h"
 #include "Core/XMTAssets.h"
 #include "Core/XMTGameInstance.h"
@@ -29,6 +32,7 @@ void AXMTHero::Init(int32 InHeroIndex, int32 InPlayerIndex, int32 InLives)
 	GetCharacterMovement()->MaxWalkSpeed = D.Speed * 100.f;
 	SetupVisual(D.Rig, 185.f * D.Size, D.Primary);
 	SuperMeter = 30.f;
+	BuildGun();
 
 	// Машина: все детали модели из папки машины, подогнанные под длину ~3.4 м
 	TArray<UStaticMesh*> Meshes = XMTAssets::StaticMeshes(D.Car);
@@ -142,10 +146,14 @@ void AXMTHero::DoAttack()
 	}
 	if (GetCharacterMovement()->IsFalling())
 	{
-		PendingAttack = 3;
-		PlayAnim(TEXT("kick"), false, 1.5f);
-		AttackHitTime = 0.12f;
-		ActionLock = 0.35f;
+		// удар ногой в прыжке: отдельное движение «летящий пинок» и рывок вперёд-вниз
+		TickFlip(1.f); // если шло сальто — сразу выпрямляемся
+		PendingAttack = 4;
+		PlayAnimAny({ TEXT("airkick"), TEXT("kick") }, false, 1.1f);
+		AttackHitTime = 0.16f;
+		ActionLock = 0.4f;
+		LaunchCharacter(GetActorForwardVector() * 650.f + FVector(0.f, 0.f, 120.f), true, true);
+		XMTAssets::PlaySfx(this, TEXT("whoosh"), 0.4f, 0.1f);
 		return;
 	}
 	if (ComboWindow <= 0.f)
@@ -153,29 +161,228 @@ void AXMTHero::DoAttack()
 		ComboStep = 0;
 	}
 	PendingAttack = ComboStep;
-	static const TCHAR* Names[3] = { TEXT("punch"), TEXT("punch2"), TEXT("kick") };
+	// серия из четырёх: джеб, кросс, хук, пинок. Если новых движений нет — старые удары
 	const float Rate = 1.35f + (Def().Speed - 5.f) * 0.12f;
-	const float Len = PlayAnim(Names[ComboStep], false, Rate);
-	AttackHitTime = ComboStep == 2 ? 0.2f : 0.13f;
+	float Len = 0.f;
+	switch (ComboStep)
+	{
+	case 0: Len = PlayAnimAny({ TEXT("jab"), TEXT("punch") }, false, Rate * 1.1f); break;
+	case 1: Len = PlayAnimAny({ TEXT("cross"), TEXT("punch2") }, false, Rate * 1.1f); break;
+	case 2: Len = PlayAnimAny({ TEXT("hook"), TEXT("punch") }, false, Rate); break;
+	default: Len = PlayAnim(TEXT("kick"), false, Rate); break;
+	}
+	AttackHitTime = ComboStep == 3 ? 0.2f : 0.13f;
 	ActionLock = FMath::Clamp(Len * 0.55f, 0.24f, 0.5f);
 	ComboWindow = ActionLock + 0.35f;
-	ComboStep = (ComboStep + 1) % 3;
+	ComboStep = (ComboStep + 1) % 4;
 	XMTAssets::PlaySfx(this, TEXT("whoosh"), 0.35f, 0.15f);
 
 	// небольшой шаг вперёд с ударом — ощущение веса
-	LaunchCharacter(GetActorForwardVector() * (PendingAttack == 2 ? 380.f : 220.f), true, false);
+	LaunchCharacter(GetActorForwardVector() * (PendingAttack == 3 ? 380.f : 220.f), true, false);
+}
+
+static TAutoConsoleVariable<float> CVarGunYaw(TEXT("xmt.GunYaw"), -90.f,
+	TEXT("Поворот модели бластера вокруг вертикали, градусы (если дуло смотрит не туда)"));
+
+void AXMTHero::BuildGun()
+{
+	const FXMTHeroDef& D = Def();
+	GunRoot = NewObject<USceneComponent>(this);
+	GunRoot->SetupAttachment(GetCapsuleComponent());
+	GunRoot->SetUsingAbsoluteRotation(true);
+	GunRoot->SetUsingAbsoluteLocation(true);
+	GunRoot->RegisterComponent();
+
+	// чуть крупнее настоящих: камера смотрит сверху и издалека, иначе оружие не разглядеть
+	const float Want = (D.Blaster == EXMTBlaster::Pistol ? 55.f : D.Blaster == EXMTBlaster::Cannon ? 95.f : 82.f) * D.Size;
+	TArray<UStaticMesh*> Meshes = XMTAssets::StaticMeshes(D.BlasterModel);
+	FBox Total(ForceInit);
+	for (UStaticMesh* M : Meshes)
+	{
+		Total += M->GetBoundingBox();
+	}
+	if (Meshes.Num() > 0 && Total.IsValid)
+	{
+		// настоящая модель: подгоняем по длине, центр — в руке
+		const FVector Size = Total.GetSize();
+		const float Len = FMath::Max3(Size.X, Size.Y, Size.Z);
+		const float Scale = Want / FMath::Max(Len, 1.f);
+		const FRotator Rot(0.f, CVarGunYaw.GetValueOnGameThread(), 0.f);
+		for (UStaticMesh* M : Meshes)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(M);
+			C->SetupAttachment(GunRoot);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetRelativeScale3D(FVector(Scale));
+			C->SetRelativeRotation(Rot);
+			C->SetRelativeLocation(Rot.RotateVector(-Total.GetCenter() * Scale) + FVector(Want * 0.25f, 0.f, 0.f));
+			C->RegisterComponent();
+			XMTAssets::FixModelMaterials(C);
+		}
+	}
+	else
+	{
+		// запасной бластер из простых форм: корпус, ствол, рукоять и светящаяся полоса цвета героя
+		struct FPart { EXMTShape S; FVector Loc; FVector Scale; FRotator Rot; int32 Mat; };
+		const float L = Want / 100.f;
+		const FPart Parts[] = {
+			{ EXMTShape::Cube, FVector(Want * 0.15f, 0, 0), FVector(L * 0.6f, 0.07f, 0.1f), FRotator::ZeroRotator, 0 },
+			{ EXMTShape::Cylinder, FVector(Want * 0.5f, 0, 2.f), FVector(0.045f, 0.045f, L * 0.45f), FRotator(90.f, 0.f, 0.f), 0 },
+			{ EXMTShape::Cube, FVector(-Want * 0.02f, 0, -7.f), FVector(0.06f, 0.05f, 0.13f), FRotator(-15.f, 0.f, 0.f), 1 },
+			{ EXMTShape::Cube, FVector(Want * 0.15f, 0, 5.5f), FVector(L * 0.5f, 0.03f, 0.015f), FRotator::ZeroRotator, 2 },
+		};
+		UMaterialInterface* Mats[3] = {
+			XMTAssets::Surface(this, FLinearColor(0.05f, 0.055f, 0.06f), 0.9f, 0.3f),
+			XMTAssets::Surface(this, D.Secondary * 0.5f, 0.3f, 0.6f),
+			XMTAssets::Glow(this, D.Eye, 10.f),
+		};
+		for (const FPart& Pt : Parts)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(XMTAssets::Shape(Pt.S));
+			C->SetupAttachment(GunRoot);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->SetRelativeLocation(Pt.Loc);
+			C->SetRelativeRotation(Pt.Rot);
+			C->SetRelativeScale3D(Pt.Scale);
+			C->SetMaterial(0, Mats[Pt.Mat]);
+			C->RegisterComponent();
+		}
+	}
+	GunLength = Want;
+	GunRoot->SetVisibility(false, true);
+}
+
+void AXMTHero::Shoot()
+{
+	if (ShootCooldown > 0.f || bCar || !GunRoot)
+	{
+		return;
+	}
+	const FXMTHeroDef& D = Def();
+	// поворачиваемся к ближайшему врагу впереди, если он рядом
+	FVector Dir = GetActorForwardVector().GetSafeNormal2D();
+	if (AXMTFighter* N = NearestEnemy(1400.f))
+	{
+		const FVector To = (N->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (FVector::DotProduct(To, Dir) > 0.3f)
+		{
+			Dir = To;
+			SetActorRotation(Dir.Rotation());
+		}
+	}
+	PlayAnimAny({ TEXT("shoot"), TEXT("punch") }, false, 1.4f);
+	ActionLock = 0.18f;
+	GunShowTimer = 2.f;
+	GunRoot->SetVisibility(true, true);
+	TickGun(0.f);
+	const FVector Muzzle = GunRoot->GetComponentLocation() + Dir * GunLength * 0.75f;
+
+	AXMTBolt::FParams P;
+	P.Dir = Dir;
+	P.Team = Team;
+	P.Color = FMath::Lerp(D.Eye, FLinearColor::White, 0.25f);
+	float Cool = 0.3f;
+	switch (D.Blaster)
+	{
+	case EXMTBlaster::Pistol:
+		P.Damage = 5.f * D.Power; P.Speed = 2600.f; Cool = 0.26f;
+		AXMTBolt::Fire(GetWorld(), this, Muzzle, P);
+		break;
+	case EXMTBlaster::Rifle:
+		P.Damage = 7.f * D.Power; P.Speed = 4200.f; P.Life = 0.7f; P.bPierce = true; P.Size = 0.9f; Cool = 0.45f;
+		AXMTBolt::Fire(GetWorld(), this, Muzzle, P);
+		break;
+	case EXMTBlaster::Shotgun:
+		P.Damage = 3.5f * D.Power; P.Speed = 2300.f; P.Life = 0.45f; P.Size = 0.8f; Cool = 0.7f;
+		for (int32 i = -1; i <= 1; ++i)
+		{
+			P.Dir = Dir.RotateAngleAxis(i * 12.f, FVector::UpVector);
+			AXMTBolt::Fire(GetWorld(), this, Muzzle, P);
+		}
+		break;
+	case EXMTBlaster::Cannon:
+		P.Damage = 14.f * D.Power; P.Speed = 1500.f; P.Life = 0.9f; P.Size = 1.8f; P.Blast = 230.f; Cool = 1.1f;
+		AXMTBolt::Fire(GetWorld(), this, Muzzle, P);
+		break;
+	}
+	ShootCooldown = Cool;
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Burst, Muzzle, P.Color, 0.25f, 0.08f);
+	XMTAssets::PlaySfx(this, D.Blaster == EXMTBlaster::Cannon ? TEXT("boom") : TEXT("blaster"), 0.5f, 0.12f);
+}
+
+void AXMTHero::TickGun(float Dt)
+{
+	ShootCooldown = FMath::Max(0.f, ShootCooldown - Dt);
+	if (!GunRoot || GunShowTimer <= 0.f)
+	{
+		return;
+	}
+	GunShowTimer -= Dt;
+	if (GunShowTimer <= 0.f || bCar || IsDown())
+	{
+		GunShowTimer = 0.f;
+		GunRoot->SetVisibility(false, true);
+		return;
+	}
+	// бластер в правой руке, ствол смотрит туда же, куда герой
+	FVector Hand = GetMesh()->GetBoneLocation(TEXT("RightHand"));
+	if (Hand.IsZero())
+	{
+		Hand = GetActorLocation() + GetActorForwardVector() * 40.f + FVector(0.f, 0.f, 30.f);
+	}
+	GunRoot->SetWorldLocationAndRotation(Hand, GetActorRotation());
+}
+
+void AXMTHero::StartFlip()
+{
+	if (FlipTime >= 0.f)
+	{
+		return;
+	}
+	FlipTime = 0.f;
+	FlipBaseRot = GetMesh()->GetRelativeRotation().Quaternion();
+	FlipBaseLoc = GetMesh()->GetRelativeLocation();
+	AXMTFx::Spawn(GetWorld(), EXMTFxKind::Ring, GetActorLocation() - FVector(0.f, 0.f, 70.f), Def().Primary, 0.8f, 0.3f);
+}
+
+void AXMTHero::TickFlip(float Dt)
+{
+	if (FlipTime < 0.f)
+	{
+		return;
+	}
+	static constexpr float FlipLen = 0.5f;
+	FlipTime += Dt;
+	const bool bDone = FlipTime >= FlipLen || !GetCharacterMovement()->IsFalling();
+	// вращение вокруг поперечной оси героя через центр капсулы — переднее сальто
+	const float T = bDone ? 1.f : FMath::InterpEaseInOut(0.f, 1.f, FlipTime / FlipLen, 1.6f);
+	const FQuat Q(FVector::RightVector, FMath::DegreesToRadians(360.f * T));
+	GetMesh()->SetRelativeLocationAndRotation(Q.RotateVector(FlipBaseLoc), Q * FlipBaseRot);
+	if (bDone)
+	{
+		GetMesh()->SetRelativeLocationAndRotation(FlipBaseLoc, FlipBaseRot);
+		FlipTime = -1.f;
+	}
 }
 
 void AXMTHero::ResolveAttack()
 {
 	const float S = Def().Size;
-	const bool bFinisher = PendingAttack >= 2;
+	const bool bFinisher = PendingAttack >= 3;
+	const bool bHook = PendingAttack == 2;
 	const TArray<AXMTFighter*> Targets = FindTargets(75.f * S, 80.f * S);
 	for (AXMTFighter* F : Targets)
 	{
 		if (bFinisher)
 		{
 			HitFighter(F, 14.f, 650.f, 280.f, true, 0.6f);
+		}
+		else if (bHook)
+		{
+			HitFighter(F, 10.f, 300.f, 60.f, false, 0.5f);
 		}
 		else
 		{
@@ -554,6 +761,8 @@ void AXMTHero::Tick(float DeltaSeconds)
 	}
 
 	TickSuper(DeltaSeconds);
+	TickFlip(DeltaSeconds);
+	TickGun(DeltaSeconds);
 
 	const bool bCanAct = !IsBusy() && SuperTime < 0.f;
 
@@ -576,11 +785,28 @@ void AXMTHero::Tick(float DeltaSeconds)
 	{
 		SetCar(!bCar);
 	}
-	else if (Pad.bJump && bCanAct && !bCar && !GetCharacterMovement()->IsFalling())
+	else if (Pad.bJump && bCanAct && !bCar && JumpCurrentCount < 2)
 	{
-		Jump();
-		XMTAssets::PlaySfx(this, TEXT("jump"), 0.5f);
-		PlayAnim(TEXT("jump"), false, 0.9f);
+		const bool bSecond = GetCharacterMovement()->IsFalling();
+		if (bSecond)
+		{
+			// второй прыжок в воздухе: толчок вверх и сальто
+			JumpCurrentCount = 2;
+			LaunchCharacter(FVector(0.f, 0.f, GetCharacterMovement()->JumpZVelocity * 0.9f), false, true);
+			XMTAssets::PlaySfx(this, TEXT("jump"), 0.6f, 0.2f);
+			PlayAnimAny({ TEXT("airpose"), TEXT("jump") }, true, 1.2f);
+			StartFlip();
+		}
+		else
+		{
+			Jump();
+			XMTAssets::PlaySfx(this, TEXT("jump"), 0.5f);
+			PlayAnim(TEXT("jump"), false, 0.9f);
+		}
+	}
+	if (Pad.bShoot && bCanAct && !bCar)
+	{
+		Shoot();
 	}
 	if (Pad.bAttack)
 	{
@@ -626,5 +852,5 @@ void AXMTHero::Tick(float DeltaSeconds)
 	{
 		UpdateLocomotion();
 	}
-	Pad.bAttack = Pad.bJump = Pad.bSuper = Pad.bTransform = false;
+	Pad.bAttack = Pad.bJump = Pad.bSuper = Pad.bTransform = Pad.bShoot = false;
 }

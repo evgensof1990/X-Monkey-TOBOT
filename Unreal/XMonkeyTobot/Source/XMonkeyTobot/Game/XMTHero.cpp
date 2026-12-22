@@ -193,7 +193,8 @@ void AXMTHero::BuildGun()
 	GunRoot->SetUsingAbsoluteLocation(true);
 	GunRoot->RegisterComponent();
 
-	const float Want = (D.Blaster == EXMTBlaster::Pistol ? 38.f : D.Blaster == EXMTBlaster::Cannon ? 70.f : 60.f) * D.Size;
+	// чуть крупнее настоящих: камера смотрит сверху и издалека, иначе оружие не разглядеть
+	const float Want = (D.Blaster == EXMTBlaster::Pistol ? 55.f : D.Blaster == EXMTBlaster::Cannon ? 95.f : 82.f) * D.Size;
 	TArray<UStaticMesh*> Meshes = XMTAssets::StaticMeshes(D.BlasterModel);
 	FBox Total(ForceInit);
 	for (UStaticMesh* M : Meshes)

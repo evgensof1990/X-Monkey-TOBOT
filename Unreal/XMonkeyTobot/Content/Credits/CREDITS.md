@@ -117,6 +117,7 @@
 
 Модели с Sketchfab, лицензия CC Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/). Изменены: повёрнуты стволом вперёд, отцентрированы, упрощены (до 9000 треугольников), текстуры уменьшены до 1024 px.
 
+* `t.glb` (Тобот T, тяжёлый миниган) — "Futuristic Minigun" (https://sketchfab.com/3d-models/futuristic-minigun-3cc4cac6aa614f0fbe4a0c46db2a2c8e) by Andy B (@disgustings).
 * `x.glb` (Тобот X, винтовка) — "Sci Fi Weapon. Gameready Gun / Rifle." (https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca) by gbarzu (@gbarzu).
 * `d.glb` (Тобот D, пистолет) — "sci-fi pistol" (https://sketchfab.com/3d-models/sci-fi-pistol-e5756366246c4704bdece8786feb2fcb) by Korneev Nikita Kirillovich (@nikitakorneev89).
 * `y.glb` (Тобот Y, пистолет) — "Sci-fi Pistol Game-Ready" (https://sketchfab.com/3d-models/sci-fi-pistol-game-ready-1613f084d05d461ca9dd87dde66cdb3b) by Ali haghshenas (@alihaghshenas821).

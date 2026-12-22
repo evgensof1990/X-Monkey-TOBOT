@@ -48,6 +48,21 @@ namespace XMTAssets
 	 * Возвращает true, если модель пришлось поправить.
 	 */
 	bool RefitPosed(USkeletalMeshComponent* C, float HeightCm, float GroundZ, FVector& InOutOffset);
+
+	/** Кости стоп модели и высота каждой над подошвой в исходной позе (в единицах модели). */
+	struct FFeet
+	{
+		TArray<int32> Bones;
+		TArray<float> Drop;
+		TWeakObjectPtr<USkeletalMesh> Mesh;
+	};
+	/** Находит кости стоп (foot, toe, ankle). Возвращает false, если у рига их нет. */
+	bool FindFeet(USkeletalMeshComponent* C, FFeet& Out);
+	/**
+	 * Где сейчас в мире подошва самой низкой ноги. По ней модель ставится ровно на пол
+	 * в любом движении: не проваливается в пол и не парит над ним.
+	 */
+	bool SoleWorldZ(USkeletalMeshComponent* C, FFeet& Feet, float& OutZ);
 	/**
 	 * Заменяет у модели полупрозрачные (alpha, transmission) и неосвещаемые (unlit) glTF-материалы
 	 * на обычные непрозрачные с теми же текстурами. Иначе колени и локти просвечивают,

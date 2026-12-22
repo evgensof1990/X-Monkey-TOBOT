@@ -120,6 +120,11 @@ USpotLightComponent* AXMTStage::AddSpot(const FVector& Loc, const FVector& Targe
 	return L;
 }
 
+
+static TAutoConsoleVariable<float> CVarShowroomEV(
+	TEXT("xmt.ShowroomEV"), 0.5f,
+	TEXT("Постоянная экспозиция витрины в меню (EV100). Больше — темнее. Применяется сразу."));
+
 void AXMTStage::Build(EXMTStageKind InKind, float InLength)
 {
 	Kind = InKind;
@@ -142,13 +147,15 @@ void AXMTStage::BuildCommonPost(bool bSpace)
 	FPostProcessSettings& S = Post->Settings;
 
 	// Экспозиция: автоматическая, но в узком диапазоне, чтобы картинка не «плавала».
+	// Витрина тёмная, и автоэкспозиция поднимала яркость до упора — белые роботы выжигались
+	// в сплошное белое пятно. Там экспозиция постоянная (xmt.ShowroomEV), подобрана под свет прожекторов.
+	const float ShowEV = CVarShowroomEV.GetValueOnGameThread();
 	S.bOverride_AutoExposureMinBrightness = true;
-	S.AutoExposureMinBrightness = bSpace ? 0.5f : -1.0f;
+	S.AutoExposureMinBrightness = bSpace ? 0.5f : ShowEV;
 	S.bOverride_AutoExposureMaxBrightness = true;
-	S.AutoExposureMaxBrightness = bSpace ? 6.0f : 3.0f;
+	S.AutoExposureMaxBrightness = bSpace ? 6.0f : ShowEV;
 	S.bOverride_AutoExposureBias = true;
-	// витрина: без поднятия экспозиции, иначе белые роботы выжигаются в сплошное белое пятно
-	S.AutoExposureBias = bSpace ? 0.3f : -0.1f;
+	S.AutoExposureBias = bSpace ? 0.3f : 0.f;
 	S.bOverride_AutoExposureSpeedUp = true;
 	S.AutoExposureSpeedUp = 2.f;
 	S.bOverride_AutoExposureSpeedDown = true;
@@ -156,15 +163,15 @@ void AXMTStage::BuildCommonPost(bool bSpace)
 
 	// Кинематографичный вид: мягкое свечение, виньетка, лёгкое зерно, чуть приглушённые цвета.
 	S.bOverride_BloomIntensity = true;
-	S.BloomIntensity = bSpace ? 0.9f : 0.6f;
+	S.BloomIntensity = bSpace ? 0.9f : 0.3f;
 	S.bOverride_BloomThreshold = true;
 	S.BloomThreshold = 1.2f;
 	S.bOverride_VignetteIntensity = true;
 	S.VignetteIntensity = 0.55f;
 	S.bOverride_FilmGrainIntensity = true;
-	S.FilmGrainIntensity = 0.12f;
+	S.FilmGrainIntensity = bSpace ? 0.12f : 0.04f;
 	S.bOverride_SceneFringeIntensity = true;
-	S.SceneFringeIntensity = 0.35f;
+	S.SceneFringeIntensity = bSpace ? 0.35f : 0.1f;
 	S.bOverride_ColorSaturation = true;
 	S.ColorSaturation = FVector4(0.92f, 0.92f, 0.95f, 1.f);
 	S.bOverride_ColorContrast = true;
@@ -174,7 +181,7 @@ void AXMTStage::BuildCommonPost(bool bSpace)
 	S.bOverride_ColorOffsetShadows = true;
 	S.ColorOffsetShadows = FVector4(-0.004f, 0.f, 0.012f, 0.f); // тени уходят в холодный тон
 	S.bOverride_LensFlareIntensity = true;
-	S.LensFlareIntensity = 0.25f;
+	S.LensFlareIntensity = bSpace ? 0.25f : 0.f;
 	S.bOverride_MotionBlurAmount = true;
 	S.MotionBlurAmount = 0.25f;
 	Post->RegisterComponent();
@@ -238,14 +245,7 @@ void AXMTStage::BuildShowroom()
 	Sky->SetIntensity(0.35f);
 	Sky->RegisterComponent();
 
-	UExponentialHeightFogComponent* Fog = NewComp<UExponentialHeightFogComponent>();
-	Fog->SetRelativeLocation(FVector(0, 0, -50));
-	Fog->SetFogDensity(0.02f);
-	Fog->SetFogHeightFalloff(0.35f);
-	Fog->SetVolumetricFog(true);
-	Fog->SetVolumetricFogScatteringDistribution(0.6f);
-	Fog->SetVolumetricFogExtinctionScale(1.4f);
-	Fog->RegisterComponent();
+	// Тумана в витрине нет: он давал молочную дымку на весь кадр.
 
 	// Пол: тёмный полированный металл, в нём отражаются подиумы и неон.
 	UMaterialInterface* Floor = XMTAssets::Surface(this, Col(0.02f, 0.022f, 0.026f), 0.85f, 0.18f);
@@ -321,25 +321,26 @@ void AXMTStage::BuildShowroom()
 		ShownHero.Add(-1);
 		CheerTimer.Add(0.f);
 		PoseFit.Add(0);
+		HeroFeet.AddDefaulted();
 
 		// контровой свет цвета героя — сзади сверху
 		USpotLightComponent* Rim = AddSpot(PedLoc[S] + FVector(-380, S == 0 ? -160 : 200, 520), PedLoc[S] + FVector(0, 0, 100),
-			Col(0.3f, 0.6f, 1.f), 2600.f, 32.f, 1600.f, 2.5f);
+			Col(0.3f, 0.6f, 1.f), 1500.f, 32.f, 1600.f, 0.f);
 		RimLights.Add(Rim);
 	}
 
 	// Ключевой тёплый свет спереди-слева и холодный заполняющий справа: классическая трёхточечная схема
-	AddSpot(FVector(520, -420, 460), FVector(0, 0, 110), Col(1.f, 0.86f, 0.72f), 1800.f, 28.f, 2000.f, 1.2f);
-	AddSpot(FVector(480, 560, 260), FVector(0, 0, 100), Col(0.55f, 0.7f, 1.f), 450.f, 40.f, 1800.f, 0.4f);
-	// лучи сверху сквозь туман
-	AddSpot(FVector(-300, -900, 1300), FVector(-200, -300, 0), Col(0.55f, 0.75f, 1.f), 1400.f, 14.f, 3000.f, 6.f);
-	AddSpot(FVector(-500, 900, 1300), FVector(-300, 400, 0), Col(1.f, 0.6f, 0.3f), 900.f, 12.f, 3000.f, 6.f);
+	AddSpot(FVector(520, -420, 460), FVector(0, 0, 110), Col(1.f, 0.86f, 0.72f), 1500.f, 28.f, 2000.f, 0.f);
+	AddSpot(FVector(480, 560, 260), FVector(0, 0, 100), Col(0.55f, 0.7f, 1.f), 450.f, 40.f, 1800.f, 0.f);
+	// пятна света сверху на полу ангара
+	AddSpot(FVector(-300, -900, 1300), FVector(-200, -300, 0), Col(0.55f, 0.75f, 1.f), 1400.f, 14.f, 3000.f, 0.f);
+	AddSpot(FVector(-500, 900, 1300), FVector(-300, 400, 0), Col(1.f, 0.6f, 0.3f), 900.f, 12.f, 3000.f, 0.f);
 
 	// пылинки в лучах
-	Dust = AddInstanced(EXMTShape::Sphere, XMTAssets::Glow(this, Col(1.f, 0.9f, 0.8f), 3.f));
+	Dust = AddInstanced(EXMTShape::Sphere, XMTAssets::Glow(this, Col(1.f, 0.9f, 0.8f), 1.5f));
 	Dust->SetCastShadow(false);
 	FRandomStream R(7);
-	for (int32 i = 0; i < 140; ++i)
+	for (int32 i = 0; i < 50; ++i)
 	{
 		const FVector P(R.FRandRange(-900, 500), R.FRandRange(-900, 900), R.FRandRange(0, 600));
 		DustPos.Add(P);
@@ -611,6 +612,16 @@ void AXMTStage::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	// экспозицию витрины можно подбирать прямо в игре: xmt.ShowroomEV применяется сразу
+	if (Post)
+	{
+		const float EV = CVarShowroomEV.GetValueOnGameThread();
+		if (Post->Settings.AutoExposureMinBrightness != EV || Post->Settings.AutoExposureMaxBrightness != EV)
+		{
+			Post->Settings.AutoExposureMinBrightness = EV;
+			Post->Settings.AutoExposureMaxBrightness = EV;
+		}
+	}
 
 	// Подиумы медленно покачиваются, герой «позирует» камере
 	for (int32 S = 0; S < Pedestals.Num(); ++S)
@@ -621,6 +632,18 @@ void AXMTStage::Tick(float DeltaSeconds)
 		{
 			FVector Off = HeroMeshes[S]->GetRelativeLocation();
 			XMTAssets::RefitPosed(HeroMeshes[S], 185.f * XMT::Hero(ShownHero[S]).Size, 0.f, Off);
+		}
+		// ноги ровно на подиум: у некоторых моделей (Твинс) исходная поза ниже или выше стоп
+		if (PoseFit.IsValidIndex(S) && PoseFit[S] == 0 && ShownHero[S] >= 0 && CheerTimer[S] <= 0.f)
+		{
+			float SoleZ = 0.f;
+			if (XMTAssets::SoleWorldZ(HeroMeshes[S], HeroFeet[S], SoleZ))
+			{
+				FVector Rel = HeroMeshes[S]->GetRelativeLocation();
+				const float Err = Pedestals[S]->GetComponentLocation().Z - SoleZ;
+				Rel.Z += FMath::Clamp(Err, -60.f, 60.f) * FMath::Min(1.f, DeltaSeconds * 14.f);
+				HeroMeshes[S]->SetRelativeLocation(Rel);
+			}
 		}
 		if (CheerTimer[S] > 0.f)
 		{

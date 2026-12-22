@@ -19,6 +19,10 @@ static TAutoConsoleVariable<float> CVarModelYaw(
 	TEXT("xmt.ModelYaw"), -90.f,
 	TEXT("Поворот моделей персонажей (градусы), если после импорта они смотрят не туда. Например: xmt.ModelYaw -90"));
 
+static TAutoConsoleVariable<int32> CVarGroundFeet(
+	TEXT("xmt.GroundFeet"), 1,
+	TEXT("1 — ставить ноги моделей точно на пол по костям стоп в каждом кадре, 0 — выключить"));
+
 AXMTFighter::AXMTFighter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -76,6 +80,8 @@ void AXMTFighter::SetupVisual(const FString& Folder, float HeightCm, const FLine
 		FallbackBody->SetVisibility(false);
 		VisualHeight = HeightCm;
 		PoseFitFrames = 3;
+		GroundFix = 0.f;
+		XMTAssets::FindFeet(GetMesh(), Feet);
 	}
 	else
 	{
@@ -335,11 +341,25 @@ void AXMTFighter::Tick(float DeltaSeconds)
 		{
 			XMTAssets::RefitPosed(GetMesh(), VisualHeight, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), VisualOffset);
 		}
+		// Ноги на пол: пока герой или обезьяна стоит или идёт, подошва нижней ноги
+		// должна совпадать с низом капсулы. В прыжке и лёжа поправку не трогаем.
+		if (PoseFitFrames == 0 && IsAlive() && !IsDown() && StunTimer <= 0.f && GetCharacterMovement()->IsMovingOnGround()
+			&& CVarGroundFeet.GetValueOnGameThread() != 0)
+		{
+			float SoleZ = 0.f;
+			if (XMTAssets::SoleWorldZ(GetMesh(), Feet, SoleZ))
+			{
+				const float FloorZ = GetCapsuleComponent()->GetComponentLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+				const float Want = FMath::Clamp(GroundFix + (FloorZ - SoleZ), -0.35f * VisualHeight, 0.35f * VisualHeight);
+				// быстро, но без дрожи: шаг ноги не должен дёргать всё тело
+				GroundFix = FMath::FInterpTo(GroundFix, Want, Dt, 14.f);
+			}
+		}
 		FVector Shake = FVector::ZeroVector;
 		if (StunTimer > 0.f && DownTimer <= 0.f)
 		{
 			Shake = FVector(FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-3.f, 3.f), 0.f) * FMath::Min(StunTimer * 6.f, 1.f);
 		}
-		GetMesh()->SetRelativeLocation(VisualOffset + Shake);
+		GetMesh()->SetRelativeLocation(VisualOffset + Shake + FVector(0.f, 0.f, GroundFix));
 	}
 }

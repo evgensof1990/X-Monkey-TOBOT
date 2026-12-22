@@ -346,6 +346,32 @@ void AXMTMonkey::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Обезьяны не стоят одна в другой: если подошли вплотную, мягко расходятся в стороны
+	if (BowlingTimer <= 0.f && !IsDown())
+	{
+		const float MyR = GetCapsuleComponent()->GetScaledCapsuleRadius();
+		FVector Push = FVector::ZeroVector;
+		for (TActorIterator<AXMTMonkey> It(GetWorld()); It; ++It)
+		{
+			if (*It == this || !It->IsAlive())
+			{
+				continue;
+			}
+			const FVector D = GetActorLocation() - It->GetActorLocation();
+			const float MinDist = (MyR + It->GetCapsuleComponent()->GetScaledCapsuleRadius()) * 1.1f;
+			const float Dist = D.Size2D();
+			if (Dist < MinDist)
+			{
+				const FVector Dir = Dist > 1.f ? D.GetSafeNormal2D() : FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
+				Push += Dir * (MinDist - Dist);
+			}
+		}
+		if (!Push.IsNearlyZero())
+		{
+			AddActorWorldOffset(Push.GetClampedToMaxSize(300.f * DeltaSeconds), true);
+		}
+	}
+
 	// летит после скоростного пинка и сбивает других
 	if (BowlingTimer > 0.f)
 	{

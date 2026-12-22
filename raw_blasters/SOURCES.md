@@ -1,11 +1,11 @@
 # Исходные модели бластеров
 
-Скачаны с Sketchfab (формат glb, текстуры до 1024 px; у t.glb — 4096 px), не изменены.
+Скачаны с Sketchfab (формат glb, текстуры до 1024 px), не изменены.
 Все модели — лицензия CC Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/): при использовании указывать автора.
 
 | Файл | Герой | Вид | Модель | Автор | Треугольников | Ссылка |
 |---|---|---|---|---|---|---|
-| `t.glb` | T | тяжёлая пушка | Sci Fi Cannon - Weapon | unleasharun (@unleasharun) | 14376 | https://sketchfab.com/3d-models/sci-fi-cannon-weapon-6be6c1702b8340ab9e4019baa8b75ef6 |
+| `t.glb` | T | тяжёлое ручное оружие (миниган) | Futuristic Minigun | Andy B (@disgustings) | 5028 | https://sketchfab.com/3d-models/futuristic-minigun-3cc4cac6aa614f0fbe4a0c46db2a2c8e |
 | `x.glb` | X | винтовка | Sci Fi Weapon. Gameready Gun / Rifle. | gbarzu (@gbarzu) | 28026 | https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca |
 | `d.glb` | D | пистолет | sci-fi pistol | Korneev Nikita Kirillovich (@nikitakorneev89) | 27754 | https://sketchfab.com/3d-models/sci-fi-pistol-e5756366246c4704bdece8786feb2fcb |
 | `y.glb` | Y | пистолет | Sci-fi Pistol Game-Ready | Ali haghshenas (@alihaghshenas821) | 5358 | https://sketchfab.com/3d-models/sci-fi-pistol-game-ready-1613f084d05d461ca9dd87dde66cdb3b |

@@ -219,7 +219,18 @@ def _save_model_state(state):
 def models_outdated():
     state = _load_model_state()
     return (any(state.get(rel, 1) < v for rel, v in MODEL_VERSIONS.items())
-            or state.get("_music", 1) < MUSIC_VERSION)
+            or state.get("_music", 1) < MUSIC_VERSION
+            or models_missing())
+
+
+def models_missing():
+    # новая модель в assets/models (например, blasters/t), которой ещё нет в проекте
+    base = os.path.join(REPO_ASSETS, "models")
+    for rel in MODELS:
+        src = os.path.join(base, rel.replace("/", os.sep) + ".glb")
+        if os.path.isfile(src) and not folder_has_assets("/Game/XMT/Models/" + rel):
+            return True
+    return False
 
 
 def import_models(task):

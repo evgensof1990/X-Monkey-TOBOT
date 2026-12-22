@@ -122,8 +122,8 @@ USpotLightComponent* AXMTStage::AddSpot(const FVector& Loc, const FVector& Targe
 
 
 static TAutoConsoleVariable<float> CVarShowroomEV(
-	TEXT("xmt.ShowroomEV"), 2.5f,
-	TEXT("Постоянная экспозиция витрины в меню (EV100). Больше — темнее. Применяется при следующем открытии меню."));
+	TEXT("xmt.ShowroomEV"), 0.5f,
+	TEXT("Постоянная экспозиция витрины в меню (EV100). Больше — темнее. Применяется сразу."));
 
 void AXMTStage::Build(EXMTStageKind InKind, float InLength)
 {
@@ -611,6 +611,16 @@ void AXMTStage::Tick(float DeltaSeconds)
 	if (Kind != EXMTStageKind::Showroom)
 	{
 		return;
+	}
+	// экспозицию витрины можно подбирать прямо в игре: xmt.ShowroomEV применяется сразу
+	if (Post)
+	{
+		const float EV = CVarShowroomEV.GetValueOnGameThread();
+		if (Post->Settings.AutoExposureMinBrightness != EV || Post->Settings.AutoExposureMaxBrightness != EV)
+		{
+			Post->Settings.AutoExposureMinBrightness = EV;
+			Post->Settings.AutoExposureMaxBrightness = EV;
+		}
 	}
 
 	// Подиумы медленно покачиваются, герой «позирует» камере

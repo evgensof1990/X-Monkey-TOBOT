@@ -289,6 +289,62 @@ bool XMTAssets::RefitPosed(USkeletalMeshComponent* C, float HeightCm, float Grou
 	return true;
 }
 
+bool XMTAssets::FindFeet(USkeletalMeshComponent* C, FFeet& Out)
+{
+	Out.Bones.Reset();
+	Out.Drop.Reset();
+	USkeletalMesh* Mesh = C ? C->GetSkeletalMeshAsset() : nullptr;
+	Out.Mesh = Mesh;
+	if (!Mesh)
+	{
+		return false;
+	}
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	const FBox MeshBox = Mesh->GetBounds().GetBox();
+	const float MeshH = FMath::Max(MeshBox.GetSize().Z, 0.001f);
+	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	{
+		const FString N = Ref.GetBoneName(i).ToString().ToLower();
+		if (!(N.Contains(TEXT("foot")) || N.Contains(TEXT("toe")) || N.Contains(TEXT("ankle"))))
+		{
+			continue;
+		}
+		const float Drop = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, i).GetLocation().Z - MeshBox.Min.Z;
+		// кость стопы в исходной позе — у самого пола; всё, что выше четверти роста, не стопа
+		if (Drop >= -0.02f * MeshH && Drop < 0.25f * MeshH)
+		{
+			Out.Bones.Add(i);
+			Out.Drop.Add(FMath::Max(Drop, 0.f));
+		}
+	}
+	return Out.Bones.Num() > 0;
+}
+
+bool XMTAssets::SoleWorldZ(USkeletalMeshComponent* C, FFeet& Feet, float& OutZ)
+{
+	if (!C || !C->GetSkeletalMeshAsset())
+	{
+		return false;
+	}
+	if (Feet.Mesh.Get() != C->GetSkeletalMeshAsset())
+	{
+		FindFeet(C, Feet);
+	}
+	if (Feet.Bones.Num() == 0 || C->GetComponentSpaceTransforms().Num() == 0)
+	{
+		return false;
+	}
+	const float S = C->GetComponentScale().Z;
+	float Best = TNumericLimits<float>::Max();
+	for (int32 k = 0; k < Feet.Bones.Num(); ++k)
+	{
+		const float Z = C->GetBoneTransform(Feet.Bones[k]).GetLocation().Z - Feet.Drop[k] * S;
+		Best = FMath::Min(Best, Z);
+	}
+	OutZ = Best;
+	return Best < TNumericLimits<float>::Max();
+}
+
 void XMTAssets::FixModelMaterials(UMeshComponent* C)
 {
 	if (!C)

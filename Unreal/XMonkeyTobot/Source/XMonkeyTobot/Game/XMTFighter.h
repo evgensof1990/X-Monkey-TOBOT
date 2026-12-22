@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Core/XMTAssets.h"
 #include "XMTFighter.generated.h"
 
 class UAnimSequence;
@@ -92,4 +93,7 @@ protected:
 	// через сколько кадров проверить рост модели в позе движения (0 — уже проверено)
 	int32 PoseFitFrames = 0;
 	float VisualHeight = 185.f;
+	// Стопы модели и поправка высоты, чтобы ноги в любом движении стояли ровно на полу
+	XMTAssets::FFeet Feet;
+	float GroundFix = 0.f;
 };
